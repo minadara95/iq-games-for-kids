@@ -95,6 +95,10 @@ const GAME_META = {
     emoji: '🎂',
     description: 'Bake rising 3D cakes, swirl creamy frosting, tap to place toppings, and fulfill 5 bakery orders.',
   },
+  'wonder_bot_3d.html': {
+    emoji: '🤖',
+    description: 'Snap together legs, cores, arms, and heads with bouncy 3D physics to complete 5 robot blueprints.',
+  },
   'explore_3d_shapes.html': {
     emoji: '🧊',
     description: 'Spin, unfold, and explore 3D geometry shapes with faces, edges, vertices, and sound.',
