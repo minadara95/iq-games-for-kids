@@ -36,29 +36,61 @@
       IQ.store.set(SOUND_KEY, on);
       playPop();
     });
+    addOffline();
     addReset();
   });
+
+  // A row of small buttons in the settings panel; the label doubles as the status line
+  function toolRow(label, ...buttons) {
+    const box = document.createElement('div');
+    box.className = 'row-tools';
+    box.append(...buttons);
+    const text = IQ.addRow(label, box).firstChild;
+    text.setAttribute('role', 'status');
+    return text;
+  }
+  function toolButton(cls, text, label) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = text;
+    b.setAttribute('aria-label', label);
+    return b;
+  }
+
+  // ---------- Play offline ----------
+  async function addOffline() {
+    const { offline } = IQ;
+    if (!offline.available) return;
+    const get = toolButton('', '⬇️', 'Save all games for offline play');
+    const text = toolRow('Play offline', get);
+    // In a Safari tab the iPad may clear saved pages; the Home Screen app keeps its own copy
+    const ready = navigator.standalone === false
+      ? 'Saved ✓ For trips: Share, Add to Home Screen, then open it once'
+      : 'Ready to play offline ✓';
+
+    async function save() {
+      get.disabled = true;
+      try {
+        await offline.save((part) => { text.textContent = `Saving ${Math.floor(part * 100)}%`; });
+        text.textContent = ready;
+      } catch (_) {
+        text.textContent = (await offline.isSaved().catch(() => false)) ? ready : 'Not saved. Check the internet';
+      }
+      get.disabled = false;
+    }
+    get.addEventListener('click', save);
+    // The Home Screen app saves itself, and a saved copy keeps itself up to date
+    if (offline.installed || (await offline.isSaved().catch(() => false))) save();
+  }
 
   // ---------- Start over: tap, then hold, so a child cannot erase everything by accident ----------
   const ERASE_HOLD_MS = 2000;
   function addReset() {
-    const button = (cls, text, label) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = cls;
-      b.textContent = text;
-      b.setAttribute('aria-label', label);
-      return b;
-    };
-    const box = document.createElement('div');
-    box.className = 'reset';
-    const ask = button('', '🗑️', 'Erase all progress');
-    const cancel = button('', '↩️', 'Keep progress');
-    const erase = button('reset-hold', 'Hold', 'Hold two seconds to erase all progress');
-    box.append(ask, cancel, erase);
-    const row = IQ.addRow('Erase all progress', box);
-    const text = row.firstChild;
-    text.setAttribute('role', 'status');
+    const ask = toolButton('', '🗑️', 'Erase all progress');
+    const cancel = toolButton('', '↩️', 'Keep progress');
+    const erase = toolButton('reset-hold', 'Hold', 'Hold two seconds to erase all progress');
+    const text = toolRow('Erase all progress', ask, cancel, erase);
 
     const show = (asking, message = 'Erase all progress') => {
       text.textContent = message;

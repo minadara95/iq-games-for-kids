@@ -15,6 +15,7 @@ All the original suggestions are done.
 | Extra ideas | Hold a bubble to hear its name, a dice 🎲, and an eye break reminder |
 | Few thinking games | 13 new logic, coding and learning games, all built on `toy-kit.js` |
 | The corner joystick steered the wrong way | Drag anywhere to steer: the first touch is the middle of an unseen stick |
+| No games without internet, such as on a plane | Install to the Home Screen and every game is saved on the device |
 
 ## Still possible
 

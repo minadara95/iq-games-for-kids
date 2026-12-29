@@ -1,10 +1,10 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { PUBLIC_DIR, GAMES_DIR } = require('./paths');
-const { scanGames, describeGame } = require('./scan-games');
-const { injectGameUi } = require('./inject');
-const { versionAssets } = require('./version');
+const { PUBLIC_DIR } = require('./paths');
+const { scanGames } = require('./scan-games');
+const { renderPage } = require('./render');
+const { offlineFiles } = require('./offline');
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -13,6 +13,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -33,10 +34,6 @@ function sendJson(res, statusCode, payload) {
 function serveFile(res, filePath) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-  const isGameHtml =
-    ext === '.html' &&
-    !path.relative(GAMES_DIR, filePath).startsWith('..') &&
-    !path.isAbsolute(path.relative(GAMES_DIR, filePath));
 
   fs.readFile(filePath, (err, data) => {
     if (err) {
@@ -46,16 +43,7 @@ function serveFile(res, filePath) {
     }
     // Browsers must ask again each time, so an update shows up on the next visit
     res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-cache' });
-    if (ext !== '.html') {
-      res.end(data);
-      return;
-    }
-    let html = data.toString('utf8');
-    if (isGameHtml) {
-      const { id, name, art, ui } = describeGame(path.basename(path.dirname(filePath)), path.basename(filePath));
-      html = injectGameUi(html, { id, name, art, ui });
-    }
-    res.end(versionAssets(html));
+    res.end(ext === '.html' ? renderPage(filePath, data.toString('utf8')) : data);
   });
 }
 
@@ -74,6 +62,11 @@ const server = http.createServer((req, res) => {
     const categories = scanGames();
     const totalGames = categories.reduce((sum, cat) => sum + cat.games.length, 0);
     sendJson(res, 200, { totalGames, categories });
+    return;
+  }
+
+  if (pathname === '/api/offline') {
+    sendJson(res, 200, offlineFiles());
     return;
   }
 

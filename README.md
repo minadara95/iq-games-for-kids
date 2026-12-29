@@ -20,7 +20,19 @@ npm start
 
 Then open <http://localhost:3001>. To use another port, set the `PORT` environment variable.
 
-The games work offline: the 3D library, fonts and CSS are all included in `public/assets/vendor/`.
+The games make no outside requests: the 3D library, fonts and CSS are all included in `public/assets/vendor/`.
+
+## Playing offline on an iPad
+
+The site can be installed as an app and played with no internet, for example on a plane. It must be opened over HTTPS (`localhost` works only on the same computer).
+
+1. With internet, open the site in Safari and choose **Share → Add to Home Screen**.
+2. Open the new icon. It saves every game by itself (about 2.5 MB). Open ⚙️ and wait for **Ready to play offline ✓**.
+3. Turn on airplane mode at home and try a few games before the trip.
+
+- Play from the icon, not the Safari tab. Safari may clear saved pages after a while, and the two keep separate stars.
+- When there is internet, opening the home page fetches only the files that changed.
+- In other browsers, press ⬇️ in ⚙️ to save the games.
 
 ## The games
 
@@ -57,15 +69,20 @@ The games work offline: the 3D library, fonts and CSS are all included in `publi
 ```
 ├── public/                  Everything the browser is allowed to load
 │   ├── index.html           Home page
+│   ├── manifest.webmanifest  App name and icons for the Home Screen
+│   ├── sw.js                Serves the saved copy when there is no internet
 │   ├── assets/
 │   │   ├── bubbles/         Bubble pictures, one SVG file per game
 │   │   ├── css/             iq-ui.css (shared look), toy-kit.css, bubble-motion.css (motion), home.css
-│   │   ├── js/              iq-ui.js (shared layer), toy-kit.js, toy-quiz.js (puzzle game builders), home.js
+│   │   ├── js/              iq-ui.js (shared layer), toy-kit.js, toy-quiz.js (puzzle game builders), offline.js (saves the games), home.js
 │   │   ├── vendor/          Three.js, GSAP, confetti, Fredoka font, built Tailwind CSS
+│   │   ├── icons/           App icons
 │   │   └── images/          Pippi and the cats, used on the banner
 │   └── games/<category>/    Each game is one standalone HTML file
 ├── src/                     Server (plain Node.js)
 │   ├── server.js            Entry point, serves files and /api/games
+│   ├── render.js            Builds each page as the browser receives it
+│   ├── offline.js           Lists every file to save, for /api/offline
 │   ├── scan-games.js        Scans public/games to build the list
 │   ├── catalog.js           Name, emoji, description and settings buttons of each game
 │   ├── version.js           Adds a version to JS and CSS links so Cloudflare and browsers get updates at once

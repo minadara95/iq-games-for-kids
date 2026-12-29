@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "IQ Games Design for Pippi Anh Tu",
+  "short_name": "Pippi Games",
+  "description": "25 3D games for young children, also without internet",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1326",
+  "theme_color": "#0f1326",
+  "icons": [
+    { "src": "/assets/icons/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icons/app-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
