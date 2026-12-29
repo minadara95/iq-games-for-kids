@@ -1,7 +1,7 @@
-' Start IQ Games for Kids server on http://localhost:3001
+' Start IQ Games for Kids server in the background on http://localhost:3001
 ' - Dynamically resolves the current script directory as the absolute path
 ' - Kills any existing process listening on port 3001 before starting
-' - Starts node server.js in the background and opens the browser
+' - Starts node server.js silently in the background (no console, no browser popup)
 
 Option Explicit
 
@@ -33,14 +33,33 @@ psKillCmd = "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -
 
 shell.Run psKillCmd, 0, True
 
-' Set working directory to the repo's absolute path and start the Node server hidden
+' Set working directory to the repo's absolute path and start the Node server hidden in the background
 shell.CurrentDirectory = baseDir
 startCmd = "cmd /c cd /d """ & baseDir & """ && node server.js"
 shell.Run startCmd, 0, False
 
-' Give the server a moment to bind to port 3001, then open the Game Hub
-WScript.Sleep 900
-shell.Run "http://localhost:" & port, 1, False
+' Verify whether port 3001 is actually listening (retry up to ~3 seconds)
+Dim psCheckCmd, isRunning, attempt
+isRunning = False
+psCheckCmd = "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command " & _
+    """if (Get-NetTCPConnection -LocalPort " & port & " -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"""
+
+For attempt = 1 To 6
+    WScript.Sleep 500
+    If shell.Run(psCheckCmd, 0, True) = 0 Then
+        isRunning = True
+        Exit For
+    End If
+Next
+
+If isRunning Then
+    MsgBox "IQ Games server started successfully in the background!" & vbCrLf & vbCrLf & _
+           "URL: http://localhost:" & port & vbCrLf & _
+           "Folder: " & baseDir, vbInformation, "IQ Games Launcher"
+Else
+    MsgBox "Failed to start IQ Games server on port " & port & "." & vbCrLf & _
+           "Please check that Node.js is installed and try again.", vbCritical, "IQ Games Launcher"
+End If
 
 Set shell = Nothing
 Set fso = Nothing
