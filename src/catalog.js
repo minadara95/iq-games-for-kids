@@ -135,6 +135,12 @@ const GAME_META = {
     description: 'Number friends as tall as their value: put them together, cut them in two, and open every door in 30 levels.',
     ui: { settings: [['#sound-btn', 'Sound']] },
   },
+  'zoo_finder_3d.html': {
+    name: 'Zoo',
+    emoji: '🦉',
+    description: 'Help the owl find the right animals with picture cards: choose, line up, count, send home and feed, in 40 levels.',
+    ui: { settings: [['#sound-btn', 'Sound']] },
+  },
   'reef_school_3d.html': {
     name: 'Reef',
     emoji: '🐠',

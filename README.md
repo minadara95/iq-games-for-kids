@@ -1,6 +1,6 @@
 # 🫧 IQ Games Design for Pippi Anh Tu
 
-25 3D games for young children, played right in the browser. The child taps a bubble with a picture they like: the bubble pops and the game opens.
+26 3D games for young children, played right in the browser. The child taps a bubble with a picture they like: the bubble pops and the game opens.
 
 ![Home page](docs/home.jpg)
 
@@ -59,6 +59,7 @@ The site can be installed as an app and played with no internet, for example on 
 | Puzzles | Patterns, odd one out, fitting pieces, picture grids and first chess moves (50 levels) | Logic |
 | Daily | 5 short challenges a day that adapt to the child, with stickers to collect | Logic |
 | Castle | Lead a little pawn to the castle: pairs, memory cards, mazes and a ring tower (20 levels) | Logic |
+| Zoo | Join picture cards to call the right animals: pick, line up, count, send home, feed. The ideas behind database questions, without words (40 levels) | Logic |
 | Pipes | Join dots of the same colour and fill the board, from 4×4 to 8×8 (60 levels) | Logic |
 | Karts | Line up arrows to drive the kart, with stars, cones and traffic lights (72 levels) | Coding |
 | Lights | Give a robot orders to light the blue tiles, with jumps and repeats (42 levels) | Coding |
@@ -125,7 +126,7 @@ Every game gets the 🏠 button, the ⚙️ button and the settings panel withou
 
 ## Building a puzzle game with toy-kit
 
-13 of the games share `toy-kit.js` (`Kit`): 3D stage, toys, sound, voice, level picker, stars and win screen. `toy-quiz.js` (`Quiz`) has ready-made questions about patterns, counting, letters and shapes. The smallest game looks like this:
+14 of the games share `toy-kit.js` (`Kit`): 3D stage, toys, sound, voice, level picker, stars and win screen. `toy-quiz.js` (`Quiz`) has ready-made questions about patterns, counting, letters and shapes. The smallest game looks like this:
 
 ```html
 <link rel="stylesheet" href="/assets/css/toy-kit.css">

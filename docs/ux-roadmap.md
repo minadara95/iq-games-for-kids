@@ -19,6 +19,6 @@ All the original suggestions are done.
 
 ## Still possible
 
-- 25 bubbles no longer fit on one tablet screen, so a picture filter by category could help.
+- 26 bubbles no longer fit on one tablet screen, so a picture filter by category could help.
 - End screens and level pickers still use written text.
 - The task lists in Bakery and Robots are still text and could become pictures.
