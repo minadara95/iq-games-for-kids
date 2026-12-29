@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sky Wonder World</title>
+  <script src="/assets/vendor/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #38bdf8;
+      font-family: 'Fredoka', system-ui, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .glass-pill {
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    }
+
+    .glass-card {
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+      box-shadow: 0 10px 26px rgba(245, 158, 11, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      transform: translateY(-2px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .hud-btn {
+      transition: transform 0.14s ease, background 0.2s ease;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.92);
+    }
+
+    #joystick-base {
+      touch-action: none;
+      background: rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(255, 255, 255, 0.52);
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.2);
+    }
+
+    #joystick-knob {
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.98), rgba(224,242,254,0.88));
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+      will-change: transform;
+    }
+
+    #jump-btn {
+      touch-action: none;
+      background: rgba(245, 158, 11, 0.42);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(254, 243, 199, 0.72);
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+    }
+
+    #jump-btn:active, #jump-btn.pressed {
+      transform: scale(0.92);
+      background: rgba(251, 191, 36, 0.65);
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .float-slow {
+      animation: floatSlow 3.8s ease-in-out infinite;
+    }
+
+    .fade-out {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+    }
+  </style>
+  <!-- After the styles above, the same order the Tailwind CDN used -->
+  <link rel="stylesheet" href="/assets/vendor/tailwind.css" />
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Title Overlay -->
+  <div id="title-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6">
+    <div class="iq-start">
+      <div class="iq-art"></div>
+      <h1>Sky</h1>
+      <div class="iq-best" hidden></div>
+      <div class="iq-how" data-gesture="stick look" data-keys="arrows space"></div>
+      <div class="iq-actions">
+        <button id="explore-btn" type="button" class="iq-play" data-icon="play" aria-label="Play"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal In-Game HUD -->
+  <div id="hud" class="fixed inset-0 z-20 pointer-events-none opacity-0 transition-opacity duration-500">
+    <!-- Top-Left Controls -->
+    <div class="absolute top-3 left-3 sm:top-5 sm:left-5 flex flex-wrap items-center gap-2 pointer-events-auto">
+      <button id="sound-btn" type="button" class="hud-btn glass-pill flex items-center gap-2 px-3.5 py-2 rounded-2xl text-white text-xs sm:text-sm font-semibold cursor-pointer" aria-label="Toggle Sound">
+        <span id="sound-icon">🔊</span>
+        <span id="sound-label">Sound On</span>
+      </button>
+
+      <button id="time-btn" type="button" class="hud-btn glass-pill flex items-center gap-2 px-3.5 py-2 rounded-2xl text-white text-xs sm:text-sm font-semibold cursor-pointer" aria-label="Change Sky Lighting">
+        <span id="time-icon">☀️</span>
+        <span id="time-label">Sunny Sky</span>
+      </button>
+
+      <button id="cam-reset-btn" type="button" class="hud-btn glass-pill flex items-center gap-2 px-3.5 py-2 rounded-2xl text-white text-xs sm:text-sm font-semibold cursor-pointer" aria-label="Reset Camera">
+        <span>🧭</span>
+        <span class="hidden sm:inline">Reset View</span>
+      </button>
+
+      <button id="chase-btn" type="button" class="hud-btn glass-pill flex items-center gap-2 px-3.5 py-2 rounded-2xl text-white text-xs sm:text-sm font-semibold cursor-pointer" aria-label="Toggle Dragons">
+        <span id="chase-icon">🐉</span>
+        <span id="chase-label">Dragons On</span>
+      </button>
+    </div>
+
+    <!-- Danger Indicator -->
+    <div id="danger-badge" class="absolute top-3 right-3 sm:top-5 sm:right-5 px-4 py-2 rounded-2xl bg-red-500/85 border border-red-200/70 text-white text-xs sm:text-sm font-extrabold tracking-wide shadow-lg opacity-0 transition-opacity duration-200 pointer-events-none flex items-center gap-2">
+      <span>⚠️</span>
+      <span id="danger-text">Dragon!</span>
+    </div>
+
+    <!-- Star Target & Hearts HUD -->
+    <div class="absolute top-14 right-3 sm:top-5 sm:right-40 flex items-center gap-2 pointer-events-none">
+      <div class="glass-pill px-3.5 py-2 rounded-2xl text-white text-xs sm:text-sm font-bold flex items-center gap-1.5">
+        <span>⭐</span>
+        <span id="star-count">0 / 15</span>
+      </div>
+      <div id="hearts-display" class="glass-pill px-3 py-2 rounded-2xl text-sm sm:text-base flex items-center gap-1 tracking-tight" aria-label="Lives">
+        ❤️❤️❤️
+      </div>
+    </div>
+
+    <!-- Subtle Soft Toast -->
+    <div id="toast" class="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full glass-pill text-white text-xs sm:text-sm font-semibold opacity-0 transition-opacity duration-300 pointer-events-none whitespace-nowrap">
+      Welcome to the Sky!
+    </div>
+
+    <!-- Bottom-Left Virtual Joystick -->
+    <div id="joystick-base" class="absolute bottom-5 left-5 sm:bottom-7 sm:left-7 w-28 h-28 sm:w-32 sm:h-32 rounded-full flex items-center justify-center pointer-events-auto">
+      <div id="joystick-knob" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full pointer-events-none"></div>
+    </div>
+
+    <!-- Bottom-Right Wide Fly Up Button -->
+    <button id="jump-btn" type="button" class="absolute bottom-6 right-5 sm:bottom-8 sm:right-7 h-16 sm:h-18 px-7 sm:px-9 w-40 sm:w-48 rounded-full flex items-center justify-center gap-2 text-white font-bold text-sm sm:text-base tracking-wide pointer-events-auto cursor-pointer text-center leading-tight" aria-label="Fly Up">
+      <span>⬆️</span>
+      <span>Fly Up</span>
+    </button>
+  </div>
+
+  <!-- End Screen Overlay (Win / Game Over) -->
+  <div id="end-overlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 sm:p-6 bg-slate-950/55 backdrop-blur-sm">
+    <div class="glass-card rounded-3xl px-7 py-8 sm:px-10 sm:py-9 max-w-sm w-full text-center text-white">
+      <div id="end-emoji" class="text-5xl mb-3">🏆</div>
+      <h2 id="end-title" class="text-3xl font-extrabold tracking-tight drop-shadow-md">You Win!</h2>
+      <p id="end-subtitle" class="mt-2.5 text-sm sm:text-base text-white/95 font-medium leading-relaxed">
+        You collected all 15 golden stars!
+      </p>
+      <button id="restart-btn" type="button" class="btn-primary mt-6 w-full py-3.5 px-6 rounded-2xl text-white font-bold text-lg tracking-wide cursor-pointer">
+        Play Again
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Keep Safari's bounce and pinch away from the 3D view; cards can still be zoomed
+      document.addEventListener('gesturestart', (e) => { if (e.target.closest('canvas')) e.preventDefault(); }, { passive: false });
+      document.addEventListener('gesturechange', (e) => { if (e.target.closest('canvas')) e.preventDefault(); }, { passive: false });
+      document.addEventListener('gestureend', (e) => { if (e.target.closest('canvas')) e.preventDefault(); }, { passive: false });
+      document.addEventListener('touchmove', function (e) {
+        if (e.target.closest('#game-canvas') || e.target.closest('#joystick-base') || e.target.closest('#jump-btn')) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      // ============================================================
+      // 1. SKY CONFIGURATION & LIGHTING MODES
+      // ============================================================
+      const MAX_HEIGHT = 48.0;
+      const MIN_HEIGHT = 2.5;
+      const PLAYABLE_RADIUS = 108;
+
+      const SKY_MODES = [
+        {
+          id: 'sunny',
+          label: 'Sunny Sky',
+          icon: '☀️',
+          bg: 0x38bdf8,
+          fogColor: 0x7dd3fc,
+          fogDensity: 0.0052,
+          hemiSky: 0xffffff,
+          hemiGround: 0x7dd3fc,
+          hemiIntensity: 1.15,
+          sunColor: 0xfffbeb,
+          sunIntensity: 1.5,
+          cloudColor: 0xffffff,
+          rainbowOpacity: 0.52
+        },
+        {
+          id: 'sunset',
+          label: 'Golden Sunset',
+          icon: '🌅',
+          bg: 0xf97316,
+          fogColor: 0xfb923c,
+          fogDensity: 0.0062,
+          hemiSky: 0xfef08a,
+          hemiGround: 0x7c2d12,
+          hemiIntensity: 0.92,
+          sunColor: 0xfde047,
+          sunIntensity: 1.35,
+          cloudColor: 0xffedd5,
+          rainbowOpacity: 0.35
+        },
+        {
+          id: 'night',
+          label: 'Starry Night',
+          icon: '🌙',
+          bg: 0x0f172a,
+          fogColor: 0x1e293b,
+          fogDensity: 0.0068,
+          hemiSky: 0x93c5fd,
+          hemiGround: 0x020617,
+          hemiIntensity: 0.72,
+          sunColor: 0xbae6fd,
+          sunIntensity: 0.9,
+          cloudColor: 0x94a3b8,
+          rainbowOpacity: 0.14
+        }
+      ];
+
+      // ============================================================
+      // 2. WEB AUDIO API SKY & WIND AUDIO
+      // ============================================================
+      const AudioEngine = {
+        ctx: null,
+        master: null,
+        enabled: true,
+        initialized: false,
+
+        init() {
+          if (this.initialized) return;
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+            this.master = this.ctx.createGain();
+            this.master.gain.value = this.enabled ? 0.42 : 0.0;
+            this.master.connect(this.ctx.destination);
+
+            // Gentle high-altitude breeze sound
+            const bufferSize = this.ctx.sampleRate * 3;
+            const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            let lastOut = 0;
+            for (let i = 0; i < bufferSize; i++) {
+              const white = Math.random() * 2 - 1;
+              data[i] = (lastOut + 0.02 * white) / 1.02;
+              lastOut = data[i];
+              data[i] *= 1.8;
+            }
+            const hum = this.ctx.createBufferSource();
+            hum.buffer = noiseBuffer;
+            hum.loop = true;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 480;
+            filter.Q.value = 0.7;
+
+            const g = this.ctx.createGain();
+            g.gain.value = 0.18;
+
+            hum.connect(filter);
+            filter.connect(g);
+            g.connect(this.master);
+            hum.start();
+            this.initialized = true;
+          } catch (e) {}
+        },
+
+        resume() {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+
+        toggle() {
+          this.enabled = !this.enabled;
+          if (!this.initialized) this.init();
+          if (this.master && this.ctx) {
+            this.master.gain.setTargetAtTime(this.enabled ? 0.42 : 0.0, this.ctx.currentTime, 0.15);
+          }
+          return this.enabled;
+        },
+
+        playWhoosh() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.exponentialRampToValueAtTime(480, now + 0.14);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.exponentialRampToValueAtTime(0.09, now + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 0.2);
+          } catch (e) {}
+        },
+
+        playChime(freq = 587.33) {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.18);
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.exponentialRampToValueAtTime(0.14, now + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 0.52);
+          } catch (e) {}
+        },
+
+        playAlert() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(160, now);
+            osc.frequency.exponentialRampToValueAtTime(95, now + 0.28);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.exponentialRampToValueAtTime(0.12, now + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 0.32);
+          } catch (e) {}
+        },
+
+        playBonk() {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(210, now);
+            osc.frequency.exponentialRampToValueAtTime(70, now + 0.24);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+            osc.connect(g);
+            g.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 0.28);
+          } catch (e) {}
+        }
+      };
+
+      // ============================================================
+      // 3. THREE.JS SCENE, RENDERER & LIGHTING
+      // ============================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(SKY_MODES[0].bg);
+      scene.fog = new THREE.FogExp2(SKY_MODES[0].fogColor, SKY_MODES[0].fogDensity);
+
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.4, 420);
+      camera.position.set(0, 18, 52);
+
+      const hemiLight = new THREE.HemisphereLight(SKY_MODES[0].hemiSky, SKY_MODES[0].hemiGround, SKY_MODES[0].hemiIntensity);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(SKY_MODES[0].sunColor, SKY_MODES[0].sunIntensity);
+      sunLight.position.set(60, 95, 45);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      const sd = 82;
+      sunLight.shadow.camera.left = -sd;
+      sunLight.shadow.camera.right = sd;
+      sunLight.shadow.camera.top = sd;
+      sunLight.shadow.camera.bottom = -sd;
+      scene.add(sunLight);
+
+      // Sun sphere
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(10, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      sunMesh.position.set(95, 92, -135);
+      scene.add(sunMesh);
+
+      // Twinkling sky sparkles / wind motes
+      const moteCount = 260;
+      const moteGeo = new THREE.BufferGeometry();
+      const motePositions = new Float32Array(moteCount * 3);
+      for (let i = 0; i < moteCount; i++) {
+        motePositions[i * 3] = (Math.random() - 0.5) * 220;
+        motePositions[i * 3 + 1] = Math.random() * MAX_HEIGHT + 4;
+        motePositions[i * 3 + 2] = (Math.random() - 0.5) * 220;
+      }
+      moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+      const moteMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.72,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false
+      });
+      const skyMotes = new THREE.Points(moteGeo, moteMat);
+      scene.add(skyMotes);
+
+      // Giant Rainbow Arc
+      const rainbowGroup = new THREE.Group();
+      const rainbowColors = [0xef4444, 0xf97316, 0xfacc15, 0x4ade80, 0x38bdf8, 0x818cf8, 0xc084fc];
+      const rainbowMats = [];
+      rainbowColors.forEach((col, i) => {
+        const mat = new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: SKY_MODES[0].rainbowOpacity,
+          side: THREE.DoubleSide
+        });
+        rainbowMats.push(mat);
+        const arc = new THREE.Mesh(new THREE.TorusGeometry(62 - i * 1.9, 0.9, 8, 64, Math.PI), mat);
+        rainbowGroup.add(arc);
+      });
+      rainbowGroup.position.set(0, -6, -68);
+      scene.add(rainbowGroup);
+
+      // ============================================================
+      // 4. FLOATING CLOUD ISLANDS & HOT AIR BALLOONS
+      // ============================================================
+      const cloudMat = new THREE.MeshStandardMaterial({ color: SKY_MODES[0].cloudColor, roughness: 0.9 });
+      const grassMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.85 });
+      const floatingClouds = [];
+
+      function createCloudCluster(scale = 1) {
+        const g = new THREE.Group();
+        const puffs = [
+          [0, 0, 0, 3.2],
+          [-2.6, -0.4, 0.4, 2.3],
+          [2.7, -0.3, -0.3, 2.4],
+          [0.8, 0.6, 1.4, 2.1],
+          [-1.1, 0.3, -1.5, 2.0]
+        ];
+        puffs.forEach(([x, y, z, r]) => {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), cloudMat);
+          m.position.set(x, y, z);
+          m.scale.set(1.15, 0.68, 1.05);
+          m.receiveShadow = true;
+          g.add(m);
+        });
+        g.scale.setScalar(scale);
+        return g;
+      }
+
+      // Big cloud floor beneath so you feel high in the sky
+      for (let i = 0; i < 42; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = Math.random() * 140;
+        const c = createCloudCluster(1.2 + Math.random() * 2.2);
+        c.position.set(Math.cos(ang) * r, -6 + Math.random() * 5, Math.sin(ang) * r);
+        scene.add(c);
+        floatingClouds.push({ mesh: c, baseY: c.position.y, speed: 0.4 + Math.random() * 0.6, phase: Math.random() * 6 });
+      }
+
+      // Floating Sky Islands with green tops
+      const islandSpots = [
+        [0, 8, 36], [-28, 14, 18], [30, 12, 16], [-42, 18, -18], [44, 16, -22],
+        [0, 22, -38], [-18, 28, -56], [22, 26, -54], [0, 16, 4]
+      ];
+      islandSpots.forEach(([x, y, z]) => {
+        const island = createCloudCluster(1.55);
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.2, 0.9, 12), grassMat);
+        top.position.y = 1.65;
+        top.receiveShadow = true;
+        island.add(top);
+        island.position.set(x, y - 3.2, z);
+        scene.add(island);
+      });
+
+      // Colorful Hot Air Balloons
+      const balloons = [];
+      const balloonColors = [0xf43f5e, 0xf59e0b, 0x8b5cf6, 0x10b981, 0x06b6d4, 0xec4899];
+      for (let i = 0; i < 7; i++) {
+        const b = new THREE.Group();
+        const col = balloonColors[i % balloonColors.length];
+        const env = new THREE.Mesh(
+          new THREE.SphereGeometry(4.2, 16, 14),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })
+        );
+        env.scale.set(1, 1.2, 1);
+        b.add(env);
+        const basket = new THREE.Mesh(
+          new THREE.BoxGeometry(1.6, 1.2, 1.6),
+          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 })
+        );
+        basket.position.y = -6.2;
+        b.add(basket);
+        const ang = (i / 7) * Math.PI * 2;
+        const r = 46 + (i % 3) * 18;
+        b.position.set(Math.cos(ang) * r, 14 + (i % 4) * 5.5, Math.sin(ang) * r);
+        scene.add(b);
+        balloons.push({ mesh: b, baseY: b.position.y, phase: i * 1.1 });
+      }
+
+      // ============================================================
+      // 5. FRIENDLY SKY CREATURES: BIRDS, BUTTERFLIES & EAGLES
+      // ============================================================
+      const skyLife = [];
+
+      function createButterfly(colorHex) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.12, 1.1, 6),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        body.rotation.x = Math.PI / 2;
+        g.add(body);
+        const wingMat = new THREE.MeshStandardMaterial({ color: colorHex, side: THREE.DoubleSide, roughness: 0.4 });
+        const wingGeo = new THREE.CircleGeometry(0.85, 10);
+        const wL = new THREE.Mesh(wingGeo, wingMat);
+        wL.position.set(-0.75, 0, 0);
+        wL.rotation.x = Math.PI / 2;
+        const wR = new THREE.Mesh(wingGeo, wingMat);
+        wR.position.set(0.75, 0, 0);
+        wR.rotation.x = Math.PI / 2;
+        g.add(wL, wR);
+        return { group: g, wL, wR, type: 'butterfly' };
+      }
+
+      function createBird(colorHex, scale = 1) {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.5 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), mat);
+        body.scale.set(0.75, 0.72, 1.65);
+        g.add(body);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 6), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 0.05, 0.82);
+        g.add(beak);
+        const wingGeo = new THREE.BoxGeometry(1.15, 0.08, 0.5);
+        const wL = new THREE.Mesh(wingGeo, mat);
+        wL.position.set(-0.68, 0.1, 0);
+        const wR = new THREE.Mesh(wingGeo, mat);
+        wR.position.set(0.68, 0.1, 0);
+        g.add(wL, wR);
+        g.scale.setScalar(scale);
+        return { group: g, wL, wR, type: 'bird' };
+      }
+
+      // 14 Giant Butterflies
+      const bColors = [0xf472b6, 0xfacc15, 0x38bdf8, 0xa78bfa, 0xfb923c];
+      for (let i = 0; i < 14; i++) {
+        const b = createButterfly(bColors[i % bColors.length]);
+        const x = (Math.random() - 0.5) * 120;
+        const z = (Math.random() - 0.5) * 120;
+        const y = 8 + Math.random() * 24;
+        b.group.position.set(x, y, z);
+        scene.add(b.group);
+        skyLife.push({ ...b, x, y, z, baseY: y, yaw: Math.random() * Math.PI * 2, speed: 4.5 + Math.random() * 2, phase: Math.random() * 6 });
+      }
+
+      // 18 Colorful Sky Birds
+      const birdColors = [0x38bdf8, 0x4ade80, 0xfb7185, 0xfef08a, 0xffffff];
+      for (let i = 0; i < 18; i++) {
+        const b = createBird(birdColors[i % birdColors.length], 0.9 + Math.random() * 0.45);
+        const x = (Math.random() - 0.5) * 130;
+        const z = (Math.random() - 0.5) * 130;
+        const y = 10 + Math.random() * 26;
+        b.group.position.set(x, y, z);
+        scene.add(b.group);
+        skyLife.push({ ...b, x, y, z, baseY: y, yaw: Math.random() * Math.PI * 2, speed: 6.2 + Math.random() * 2.5, phase: Math.random() * 6 });
+      }
+
+      // 3 Giant Golden Eagles
+      for (let i = 0; i < 3; i++) {
+        const e = createBird(0x92400e, 2.3);
+        const x = (i - 1) * 38;
+        const z = -18 + i * 16;
+        const y = 26 + i * 3;
+        e.group.position.set(x, y, z);
+        scene.add(e.group);
+        skyLife.push({ ...e, x, y, z, baseY: y, yaw: i * 2.1, speed: 5.4, phase: i * 1.9 });
+      }
+
+      // ============================================================
+      // 6. CHASING SKY DRAGONS (3 HITS = GAME OVER CUTSCENE)
+      // ============================================================
+      const dragons = [];
+      let dragonsEnabled = true;
+
+      function createDangerRing(colorHex, radius) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(radius - 0.16, radius, 28),
+          new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.62 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = -0.95;
+        return ring;
+      }
+
+      function createDragon() {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+        const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.5 });
+        const wingMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, side: THREE.DoubleSide, roughness: 0.55 });
+
+        const body = new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 12), bodyMat);
+        body.scale.set(0.9, 0.85, 2.65);
+        body.castShadow = true;
+        g.add(body);
+
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), bellyMat);
+        belly.scale.set(0.75, 0.45, 2.1);
+        belly.position.y = -0.35;
+        g.add(belly);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 1.45), bodyMat);
+        head.position.set(0, 0.45, 2.4);
+        g.add(head);
+
+        const hornGeo = new THREE.ConeGeometry(0.18, 0.8, 6);
+        const hL = new THREE.Mesh(hornGeo, bellyMat);
+        hL.position.set(-0.42, 1.15, 2.15);
+        const hR = hL.clone();
+        hR.position.x = 0.42;
+        g.add(hL, hR);
+
+        const wingGeo = new THREE.BoxGeometry(2.8, 0.14, 1.35);
+        const wL = new THREE.Mesh(wingGeo, wingMat);
+        wL.position.set(-1.95, 0.25, 0.2);
+        const wR = new THREE.Mesh(wingGeo, wingMat);
+        wR.position.set(1.95, 0.25, 0.2);
+        g.add(wL, wR);
+
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.4, 6), bodyMat);
+        tail.rotation.x = -Math.PI / 2;
+        tail.position.set(0, 0, -3.4);
+        g.add(tail);
+
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const eL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), eyeMat);
+        eL.position.set(-0.42, 0.62, 3.05);
+        const eR = eL.clone();
+        eR.position.x = 0.42;
+        g.add(eL, eR);
+
+        g.add(createDangerRing(0xff4d4d, 2.8));
+        return { group: g, wL, wR, tail, label: 'Sky Dragon!' };
+      }
+
+      const dragonSpawns = [
+        { x: -34, z: 12, y: 12.5, detect: 28, speed: 8.6, patrolSpeed: 3.9, hitDist: 2.6 },
+        { x: 38, z: -18, y: 15.5, detect: 28, speed: 8.6, patrolSpeed: 3.9, hitDist: 2.6 },
+        { x: 0, z: -48, y: 20.0, detect: 30, speed: 9.0, patrolSpeed: 4.1, hitDist: 2.6 },
+        { x: -46, z: -34, y: 18.5, detect: 28, speed: 8.4, patrolSpeed: 3.7, hitDist: 2.6 },
+        { x: 44, z: 26, y: 16.5, detect: 28, speed: 8.4, patrolSpeed: 3.7, hitDist: 2.6 }
+      ];
+
+      dragonSpawns.forEach((cfg) => {
+        const built = createDragon();
+        built.group.position.set(cfg.x, cfg.y, cfg.z);
+        scene.add(built.group);
+        dragons.push({
+          ...built,
+          ...cfg,
+          homeX: cfg.x,
+          homeZ: cfg.z,
+          baseY: cfg.y,
+          yaw: Math.random() * Math.PI * 2,
+          phase: Math.random() * 6,
+          chasing: false,
+          patrolTimer: 1 + Math.random() * 3
+        });
+      });
+
+      // ============================================================
+      // 7. COLLECTIBLE GOLDEN STARS (TARGET: 15)
+      // ============================================================
+      const STAR_TARGET = 15;
+      const starsGroup = new THREE.Group();
+      scene.add(starsGroup);
+      const collectibleStars = [];
+      let starsCollected = 0;
+      let lives = 3;
+      const MAX_LIVES = 3;
+      let gameEnded = false;
+      let gameOverCutscene = null;
+
+      function createStarMesh() {
+        const g = new THREE.Group();
+        const starMat = new THREE.MeshStandardMaterial({
+          color: 0xffd166,
+          emissive: 0xff9f1c,
+          emissiveIntensity: 0.55,
+          roughness: 0.2,
+          metalness: 0.65
+        });
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.82, 0), starMat);
+        core.scale.set(1, 1.15, 0.45);
+        g.add(core);
+        const cross = new THREE.Mesh(new THREE.OctahedronGeometry(0.82, 0), starMat);
+        cross.rotation.z = Math.PI / 4;
+        cross.scale.set(1, 1.15, 0.45);
+        g.add(cross);
+        return g;
+      }
+
+      const starSpots = [
+        [0, 10, 22], [-18, 12, 26], [18, 11, 24], [-28, 15, 10], [28, 13, 8],
+        [-38, 18, -8], [38, 17, -12], [0, 21, -32], [-22, 24, -38], [22, 23, -36],
+        [-48, 20, -22], [48, 19, 18], [-12, 26, -52], [14, 25, -50], [0, 14, 4]
+      ];
+
+      function spawnCollectibleStars() {
+        while (starsGroup.children.length > 0) starsGroup.remove(starsGroup.children[0]);
+        collectibleStars.length = 0;
+        starSpots.forEach(([sx, sy, sz], idx) => {
+          const mesh = createStarMesh();
+          mesh.position.set(sx, sy, sz);
+          starsGroup.add(mesh);
+          collectibleStars.push({ mesh, x: sx, y: sy, z: sz, collected: false, phase: idx * 0.55 });
+        });
+      }
+      spawnCollectibleStars();
+
+      // ============================================================
+      // 8. PLAYABLE SKY FLYER CHARACTER (HORIZONTAL FLYING POSE)
+      // ============================================================
+      const playerGroup = new THREE.Group();
+      const flyerBody = new THREE.Group();
+      playerGroup.add(flyerBody);
+
+      const suitMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.5 });
+      const capeMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, roughness: 0.6 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.85, 0.42), suitMat);
+      torso.position.y = 1.05;
+      torso.castShadow = true;
+      flyerBody.add(torso);
+
+      const cape = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.95, 0.08), capeMat);
+      cape.position.set(0, 1.0, -0.28);
+      flyerBody.add(cape);
+
+      const wingGeo = new THREE.BoxGeometry(1.15, 0.48, 0.08);
+      const wingL = new THREE.Mesh(wingGeo, wingMat);
+      wingL.position.set(-0.78, 1.22, -0.26);
+      const wingR = wingL.clone();
+      wingR.position.x = 0.78;
+      flyerBody.add(wingL, wingR);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 14), skinMat);
+      head.position.y = 1.72;
+      flyerBody.add(head);
+
+      const armGeo = new THREE.BoxGeometry(0.2, 0.62, 0.2);
+      const armL = new THREE.Mesh(armGeo, suitMat);
+      armL.position.set(-0.46, 1.06, 0);
+      const armR = armL.clone();
+      armR.position.x = 0.46;
+      flyerBody.add(armL, armR);
+
+      const legGeo = new THREE.BoxGeometry(0.22, 0.68, 0.22);
+      const legL = new THREE.Mesh(legGeo, suitMat);
+      legL.position.set(-0.18, 0.35, 0);
+      const legR = legL.clone();
+      legR.position.x = 0.18;
+      flyerBody.add(legL, legR);
+
+      const playerState = {
+        x: 0,
+        z: 36,
+        y: 11.5,
+        vy: 0,
+        yaw: Math.PI,
+        flyPhase: 0,
+        invulnTimer: 0
+      };
+      playerGroup.position.set(playerState.x, playerState.y, playerState.z);
+      playerGroup.rotation.y = playerState.yaw;
+      scene.add(playerGroup);
+
+      const camState = {
+        yaw: 0,
+        pitch: 0.22,
+        distance: 11.5,
+        isDragging: false,
+        dragId: null,
+        lastX: 0,
+        lastY: 0,
+        manualCooldown: 0
+      };
+
+      // ============================================================
+      // 9. INPUT HANDLING (DESKTOP + IPAD TOUCH)
+      // ============================================================
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Space' && started) {
+          e.preventDefault();
+          triggerFlyUp();
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      function triggerFlyUp() {
+        playerState.vy = 9.0;
+        AudioEngine.playWhoosh();
+      }
+
+      const joystickBase = document.getElementById('joystick-base');
+      const joystickKnob = document.getElementById('joystick-knob');
+      const joystick = { active: false, id: null, x: 0, y: 0 };
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joystickBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joystick.x = dx / maxR;
+        joystick.y = dy / maxR;
+        joystickKnob.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      }
+
+      function resetJoystick() {
+        joystick.active = false;
+        joystick.id = null;
+        joystick.x = 0;
+        joystick.y = 0;
+        joystickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+      }
+
+      joystickBase.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        joystick.active = true;
+        joystick.id = e.pointerId;
+        joystickBase.setPointerCapture(e.pointerId);
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joystickBase.addEventListener('pointermove', (e) => {
+        if (!joystick.active || e.pointerId !== joystick.id) return;
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joystickBase.addEventListener('pointerup', (e) => {
+        if (e.pointerId === joystick.id) resetJoystick();
+      });
+      joystickBase.addEventListener('pointercancel', resetJoystick);
+
+      const jumpBtn = document.getElementById('jump-btn');
+      jumpBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        jumpBtn.classList.add('pressed');
+        triggerFlyUp();
+      });
+      jumpBtn.addEventListener('pointerup', () => jumpBtn.classList.remove('pressed'));
+      jumpBtn.addEventListener('pointercancel', () => jumpBtn.classList.remove('pressed'));
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!started) return;
+        camState.isDragging = true;
+        camState.dragId = e.pointerId;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!camState.isDragging || e.pointerId !== camState.dragId) return;
+        const dx = e.clientX - camState.lastX;
+        const dy = e.clientY - camState.lastY;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        camState.yaw -= dx * 0.0065;
+        camState.pitch = Math.max(-0.15, Math.min(0.75, camState.pitch + dy * 0.005));
+        camState.manualCooldown = 2.0;
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        if (e.pointerId === camState.dragId) {
+          camState.isDragging = false;
+          camState.dragId = null;
+        }
+      });
+      canvas.addEventListener('pointercancel', () => {
+        camState.isDragging = false;
+        camState.dragId = null;
+      });
+
+      // ============================================================
+      // 10. UI CONTROLS & GAME STATE
+      // ============================================================
+      let started = false;
+      let currentModeIndex = 0;
+      let alertCooldown = 0;
+      let toastTimer = null;
+
+      const titleOverlay = document.getElementById('title-overlay');
+      const hud = document.getElementById('hud');
+      const exploreBtn = document.getElementById('explore-btn');
+      const soundBtn = document.getElementById('sound-btn');
+      const soundIcon = document.getElementById('sound-icon');
+      const soundLabel = document.getElementById('sound-label');
+      const timeBtn = document.getElementById('time-btn');
+      const timeIcon = document.getElementById('time-icon');
+      const timeLabel = document.getElementById('time-label');
+      const camResetBtn = document.getElementById('cam-reset-btn');
+      const chaseBtn = document.getElementById('chase-btn');
+      const chaseIcon = document.getElementById('chase-icon');
+      const chaseLabel = document.getElementById('chase-label');
+      const dangerBadge = document.getElementById('danger-badge');
+      const dangerText = document.getElementById('danger-text');
+      const starCountEl = document.getElementById('star-count');
+      const heartsDisplayEl = document.getElementById('hearts-display');
+      const endOverlay = document.getElementById('end-overlay');
+      const endEmoji = document.getElementById('end-emoji');
+      const endTitle = document.getElementById('end-title');
+      const endSubtitle = document.getElementById('end-subtitle');
+      const restartBtn = document.getElementById('restart-btn');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.opacity = '1';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 2600);
+      }
+
+      function applySkyMode(index) {
+        currentModeIndex = index % SKY_MODES.length;
+        const m = SKY_MODES[currentModeIndex];
+        scene.background.setHex(m.bg);
+        scene.fog.color.setHex(m.fogColor);
+        scene.fog.density = m.fogDensity;
+        hemiLight.color.setHex(m.hemiSky);
+        hemiLight.groundColor.setHex(m.hemiGround);
+        hemiLight.intensity = m.hemiIntensity;
+        sunLight.color.setHex(m.sunColor);
+        sunLight.intensity = m.sunIntensity;
+        cloudMat.color.setHex(m.cloudColor);
+        rainbowMats.forEach((mat) => { mat.opacity = m.rainbowOpacity; });
+        timeIcon.textContent = m.icon;
+        timeLabel.textContent = m.label;
+      }
+
+      function updateGoalHUD() {
+        window.IQ?.progress(starsCollected, STAR_TARGET);
+        starCountEl.textContent = `${starsCollected} / ${STAR_TARGET}`;
+        heartsDisplayEl.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, MAX_LIVES - lives));
+      }
+
+      function showEndScreen(won) {
+        gameEnded = true;
+        dangerBadge.style.opacity = '0';
+        endEmoji.textContent = won ? '🏆' : '🐉';
+        endTitle.textContent = won ? 'You Win!' : 'Game Over!';
+        endSubtitle.textContent = won
+          ? `Awesome! You collected all ${STAR_TARGET} sky stars!`
+          : `You collected ${starsCollected} / ${STAR_TARGET} stars. Try again!`;
+        endOverlay.classList.remove('hidden');
+        endOverlay.classList.add('flex');
+        if (won) {
+          AudioEngine.playChime(523.25);
+          setTimeout(() => AudioEngine.playChime(659.25), 140);
+          setTimeout(() => AudioEngine.playChime(783.99), 280);
+        } else {
+          AudioEngine.playBonk();
+        }
+      }
+
+      function resetGame() {
+        gameEnded = false;
+        gameOverCutscene = null;
+        starsCollected = 0;
+        lives = MAX_LIVES;
+        updateGoalHUD();
+        endOverlay.classList.add('hidden');
+        endOverlay.classList.remove('flex');
+        playerState.x = 0;
+        playerState.z = 36;
+        playerState.y = 11.5;
+        playerState.vy = 0;
+        playerState.yaw = Math.PI;
+        playerState.invulnTimer = 1.5;
+        playerGroup.visible = true;
+        playerGroup.scale.set(1, 1, 1);
+        playerGroup.rotation.z = 0;
+        camState.yaw = playerState.yaw + Math.PI;
+        camState.manualCooldown = 0;
+        dragons.forEach((c) => {
+          c.x = c.homeX;
+          c.z = c.homeZ;
+          c.chasing = false;
+          c.group.position.set(c.x, c.baseY, c.z);
+          c.group.scale.set(1, 1, 1);
+        });
+        spawnCollectibleStars();
+        showToast('Collect all 15 stars!');
+      }
+
+      exploreBtn.addEventListener('click', () => {
+        AudioEngine.init();
+        AudioEngine.resume();
+        AudioEngine.playWhoosh();
+        started = true;
+        titleOverlay.classList.add('fade-out');
+        hud.style.opacity = '1';
+        showToast('Collect all 15 stars!');
+      });
+
+      soundBtn.addEventListener('click', () => {
+        const on = AudioEngine.toggle();
+        soundIcon.textContent = on ? '🔊' : '🔇';
+        soundLabel.textContent = on ? 'Sound On' : 'Sound Off';
+      });
+
+      timeBtn.addEventListener('click', () => {
+        applySkyMode(currentModeIndex + 1);
+        AudioEngine.playChime(587.33);
+        showToast(`${SKY_MODES[currentModeIndex].label} mode`);
+      });
+
+      camResetBtn.addEventListener('click', () => {
+        camState.yaw = playerState.yaw + Math.PI;
+        camState.pitch = 0.22;
+        camState.manualCooldown = 0;
+        AudioEngine.playWhoosh();
+      });
+
+      chaseBtn.addEventListener('click', () => {
+        dragonsEnabled = !dragonsEnabled;
+        chaseIcon.textContent = dragonsEnabled ? '🐉' : '🦋';
+        chaseLabel.textContent = dragonsEnabled ? 'Dragons On' : 'Peaceful';
+        dragons.forEach((c) => { c.group.visible = dragonsEnabled; });
+        if (!dragonsEnabled) dangerBadge.style.opacity = '0';
+        AudioEngine.playChime(dragonsEnabled ? 392 : 659.25);
+        showToast(dragonsEnabled ? 'Dragons enabled! Watch out!' : 'Peaceful sky mode');
+      });
+
+      restartBtn.addEventListener('click', () => {
+        AudioEngine.resume();
+        resetGame();
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      updateGoalHUD();
+
+      // ============================================================
+      // 11. MAIN ANIMATION LOOP
+      // ============================================================
+      const clock = new THREE.Clock();
+      let elapsed = 0;
+
+      function shortestAngleDiff(current, target) {
+        let diff = (target - current) % (Math.PI * 2);
+        if (diff > Math.PI) diff -= Math.PI * 2;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return diff;
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        elapsed += dt;
+
+        // 1. Drifting clouds & hot air balloons
+        for (let i = 0; i < floatingClouds.length; i++) {
+          const c = floatingClouds[i];
+          c.mesh.position.y = c.baseY + Math.sin(elapsed * 0.6 + c.phase) * 0.8;
+        }
+        for (let i = 0; i < balloons.length; i++) {
+          const b = balloons[i];
+          b.mesh.position.y = b.baseY + Math.sin(elapsed * 0.8 + b.phase) * 1.4;
+          b.mesh.rotation.y += dt * 0.12;
+        }
+
+        // 2. Twinkling wind motes
+        const mPos = moteGeo.attributes.position;
+        for (let i = 0; i < moteCount; i++) {
+          let mx = mPos.getX(i) + (1.2 + (i % 4) * 0.3) * dt;
+          if (mx > 110) mx = -110;
+          mPos.setX(i, mx);
+        }
+        mPos.needsUpdate = true;
+
+        // 3. Sky creatures AI
+        for (let i = 0; i < skyLife.length; i++) {
+          const a = skyLife[i];
+          a.phase += dt * (a.type === 'butterfly' ? 8.5 : 5.2);
+          a.x += Math.sin(a.yaw) * a.speed * dt;
+          a.z += Math.cos(a.yaw) * a.speed * dt;
+          if (Math.hypot(a.x, a.z) > 100) {
+            a.yaw += Math.PI * 0.72;
+          } else if (Math.random() < 0.008) {
+            a.yaw += (Math.random() - 0.5) * 0.9;
+          }
+          const bob = Math.sin(a.phase * 0.4) * 1.1;
+          a.group.position.set(a.x, Math.max(4, Math.min(MAX_HEIGHT - 4, a.baseY + bob)), a.z);
+          a.group.rotation.y = a.yaw;
+          const flap = Math.sin(a.phase) * 0.55;
+          a.wL.rotation.z = flap;
+          a.wR.rotation.z = -flap;
+        }
+
+        // 4. Player & Camera
+        if (!started) {
+          const pAng = elapsed * 0.09;
+          camera.position.set(Math.sin(pAng) * 48, 22 + Math.sin(elapsed * 0.3) * 2.5, Math.cos(pAng) * 48);
+          camera.lookAt(0, 14, 0);
+        } else {
+          let moveX = joystick.x;
+          let moveZ = joystick.y;
+          if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+          if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+
+          const inputMag = Math.min(1, Math.hypot(moveX, moveZ));
+          if (inputMag > 0.06) {
+            const normX = moveX / Math.max(1, Math.hypot(moveX, moveZ));
+            const normZ = moveZ / Math.max(1, Math.hypot(moveX, moveZ));
+            const sinY = Math.sin(camState.yaw);
+            const cosY = Math.cos(camState.yaw);
+            const worldDX = normX * cosY + normZ * sinY;
+            const worldDZ = -normX * sinY + normZ * cosY;
+
+            const speed = 11.8 * inputMag;
+            const nextX = playerState.x + worldDX * speed * dt;
+            const nextZ = playerState.z + worldDZ * speed * dt;
+            if (Math.hypot(nextX, nextZ) < PLAYABLE_RADIUS) {
+              playerState.x = nextX;
+              playerState.z = nextZ;
+            }
+            const targetYaw = Math.atan2(worldDX, worldDZ);
+            playerState.yaw += shortestAngleDiff(playerState.yaw, targetYaw) * Math.min(1, dt * 10);
+
+            playerState.flyPhase += dt * 10 * inputMag;
+            const flap = Math.sin(playerState.flyPhase) * 0.52;
+            wingL.rotation.y = flap;
+            wingR.rotation.y = -flap;
+            armL.rotation.x = -1.35 + flap * 0.35;
+            armR.rotation.x = -1.35 - flap * 0.35;
+            legL.rotation.x = 0.3 + flap * 0.25;
+            legR.rotation.x = 0.3 - flap * 0.25;
+            // Horizontal flying pose
+            flyerBody.rotation.x += (1.22 - flyerBody.rotation.x) * Math.min(1, dt * 8);
+            flyerBody.position.y += (0.35 - flyerBody.position.y) * Math.min(1, dt * 8);
+          } else {
+            playerState.flyPhase += dt * 3.0;
+            const idleFlap = Math.sin(playerState.flyPhase) * 0.28;
+            wingL.rotation.y = idleFlap;
+            wingR.rotation.y = -idleFlap;
+            armL.rotation.x = -0.35;
+            armR.rotation.x = -0.35;
+            legL.rotation.x = 0;
+            legR.rotation.x = 0;
+            flyerBody.rotation.x += (0.28 - flyerBody.rotation.x) * Math.min(1, dt * 6);
+            flyerBody.position.y += (Math.sin(elapsed * 2.2) * 0.14 - flyerBody.position.y) * Math.min(1, dt * 6);
+          }
+
+          // Gentle gliding gravity in the sky
+          playerState.vy -= 5.6 * dt;
+          playerState.y += playerState.vy * dt;
+          if (playerState.y < MIN_HEIGHT) {
+            playerState.y = MIN_HEIGHT;
+            playerState.vy = 0;
+          } else if (playerState.y > MAX_HEIGHT - 2.0) {
+            playerState.y = MAX_HEIGHT - 2.0;
+            playerState.vy = Math.min(0, playerState.vy);
+          }
+
+          playerGroup.position.set(playerState.x, playerState.y, playerState.z);
+          playerGroup.rotation.y = playerState.yaw;
+
+          if (playerState.invulnTimer > 0) {
+            playerState.invulnTimer -= dt;
+            playerGroup.visible = Math.floor(playerState.invulnTimer * 12) % 2 === 0;
+          } else {
+            playerGroup.visible = true;
+          }
+
+          if (alertCooldown > 0) alertCooldown -= dt;
+
+          // Update Star Target
+          for (let i = 0; i < collectibleStars.length; i++) {
+            const st = collectibleStars[i];
+            if (st.collected) continue;
+            st.mesh.rotation.y += dt * 1.9;
+            st.mesh.position.y = st.y + Math.sin(elapsed * 2.5 + st.phase) * 0.45;
+            if (!gameEnded && Math.hypot(playerState.x - st.x, playerState.z - st.z) < 2.8 && Math.abs(playerState.y - st.y) < 3.8) {
+              st.collected = true;
+              st.mesh.visible = false;
+              starsCollected++;
+              updateGoalHUD();
+              AudioEngine.playChime(587.33 + Math.min(starsCollected, 15) * 24);
+              showToast(`Star collected! ${starsCollected} / ${STAR_TARGET}`);
+              if (starsCollected >= STAR_TARGET) showEndScreen(true);
+            }
+          }
+
+          // Update Chasing Sky Dragons
+          let closestDanger = null;
+          if (dragonsEnabled && !gameEnded) {
+            for (let i = 0; i < dragons.length; i++) {
+              const c = dragons[i];
+              const dx = playerState.x - c.x;
+              const dz = playerState.z - c.z;
+              const dist = Math.hypot(dx, dz);
+
+              if (dist < c.detect) {
+                if (!c.chasing && alertCooldown <= 0) {
+                  AudioEngine.playAlert();
+                  alertCooldown = 2.4;
+                }
+                c.chasing = true;
+                c.yaw = Math.atan2(dx, dz);
+                if (!closestDanger || dist < closestDanger.dist) {
+                  closestDanger = { dist, label: c.label };
+                }
+              } else {
+                c.chasing = false;
+                c.patrolTimer -= dt;
+                if (c.patrolTimer <= 0) {
+                  const tx = c.homeX - c.x;
+                  const tz = c.homeZ - c.z;
+                  c.yaw = Math.hypot(tx, tz) > 22 ? Math.atan2(tx, tz) : c.yaw + (Math.random() - 0.5) * 2.2;
+                  c.patrolTimer = 2 + Math.random() * 3;
+                }
+              }
+
+              const spd = c.chasing ? c.speed : c.patrolSpeed;
+              c.x += Math.sin(c.yaw) * spd * dt;
+              c.z += Math.cos(c.yaw) * spd * dt;
+              if (Math.hypot(c.x, c.z) > PLAYABLE_RADIUS) c.yaw += Math.PI * 0.6;
+              const targetY = c.chasing ? playerState.y + 0.5 : c.baseY;
+              const cy = c.group.position.y + (targetY - c.group.position.y) * Math.min(1, dt * 3);
+              c.group.position.set(c.x, Math.max(MIN_HEIGHT + 1, cy), c.z);
+              c.group.rotation.y = c.yaw;
+              c.phase += dt * (c.chasing ? 9.5 : 4.5);
+              const dFlap = Math.sin(c.phase) * 0.45;
+              c.wL.rotation.z = dFlap;
+              c.wR.rotation.z = -dFlap;
+
+              if (dist < c.hitDist && Math.abs(playerState.y - cy) < 2.8 && playerState.invulnTimer <= 0 && !gameEnded) {
+                lives = Math.max(0, lives - 1);
+                updateGoalHUD();
+                playerState.invulnTimer = 2.0;
+                if (lives <= 0) {
+                  gameEnded = true;
+                  dangerBadge.style.opacity = '0';
+                  playerState.invulnTimer = 0;
+                  playerGroup.visible = true;
+                  gameOverCutscene = {
+                    dragon: c,
+                    timer: 0,
+                    duration: 1.7,
+                    shownOverlay: false
+                  };
+                  AudioEngine.playBonk();
+                  setTimeout(() => AudioEngine.playBonk(), 320);
+                  setTimeout(() => AudioEngine.playBonk(), 640);
+                  showToast('CHOMP! Caught by the dragon!');
+                } else {
+                  const px = dist > 0.01 ? dx / dist : 1;
+                  const pz = dist > 0.01 ? dz / dist : 0;
+                  playerState.x = Math.max(-PLAYABLE_RADIUS, Math.min(PLAYABLE_RADIUS, playerState.x + px * 8));
+                  playerState.z = Math.max(-PLAYABLE_RADIUS, Math.min(PLAYABLE_RADIUS, playerState.z + pz * 8));
+                  playerState.vy = 6.5;
+                  AudioEngine.playBonk();
+                  showToast(`Dragon bite! ${lives} ${lives === 1 ? 'heart' : 'hearts'} left!`);
+                }
+              }
+            }
+          }
+
+          if (closestDanger && !gameOverCutscene) {
+            dangerBadge.style.opacity = '1';
+            dangerText.textContent = `Run! ${closestDanger.label}`;
+          } else {
+            dangerBadge.style.opacity = '0';
+          }
+
+          if (gameOverCutscene) {
+            const gc = gameOverCutscene;
+            gc.timer += dt;
+            const d = gc.dragon;
+            const progress = Math.min(1, gc.timer / gc.duration);
+
+            const toX = playerState.x - d.x;
+            const toZ = playerState.z - d.z;
+            const toY = playerState.y - d.group.position.y;
+            d.x += toX * Math.min(1, dt * 6);
+            d.z += toZ * Math.min(1, dt * 6);
+            const dy = d.group.position.y + toY * Math.min(1, dt * 6);
+            d.yaw = Math.atan2(toX, toZ);
+            d.group.position.set(d.x, dy, d.z);
+            d.group.rotation.y = d.yaw;
+            const chomp = 1.0 + Math.abs(Math.sin(gc.timer * 14)) * 0.22;
+            d.group.scale.set(chomp, chomp, chomp);
+            d.wL.rotation.z = Math.sin(gc.timer * 18) * 0.55;
+            d.wR.rotation.z = -d.wL.rotation.z;
+
+            const flyerScale = Math.max(0.05, 1.0 - progress * 0.95);
+            playerGroup.scale.set(flyerScale, flyerScale, flyerScale);
+            playerGroup.rotation.z = gc.timer * 4.5;
+
+            const camAng = d.yaw + Math.PI / 2;
+            camera.position.x += ((d.x + Math.sin(camAng) * 9.5) - camera.position.x) * Math.min(1, dt * 5);
+            camera.position.y += ((dy + 2.4) - camera.position.y) * Math.min(1, dt * 5);
+            camera.position.z += ((d.z + Math.cos(camAng) * 9.5) - camera.position.z) * Math.min(1, dt * 5);
+            camera.lookAt(d.x, dy + 0.4, d.z);
+
+            if (gc.timer >= gc.duration && !gc.shownOverlay) {
+              gc.shownOverlay = true;
+              showEndScreen(false);
+            }
+          } else {
+            if (camState.manualCooldown > 0) {
+              camState.manualCooldown -= dt;
+            } else if (!camState.isDragging) {
+              const targetCamYaw = playerState.yaw + Math.PI;
+              camState.yaw += shortestAngleDiff(camState.yaw, targetCamYaw) * Math.min(1, dt * 4.5);
+            }
+
+            const targetCamX = playerState.x + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+            const targetCamZ = playerState.z + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.distance;
+            const targetCamY = Math.max(MIN_HEIGHT + 1.5, Math.min(MAX_HEIGHT + 2, playerState.y + 2.2 + Math.sin(camState.pitch) * camState.distance));
+
+            camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 7.5);
+            camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 7.5);
+            camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 7.5);
+            camera.lookAt(playerState.x, playerState.y + 1.6, playerState.z);
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        applySkyMode(0);
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>

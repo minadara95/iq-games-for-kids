@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Light Robot 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// A robot follows picture orders to light every blue tile. Later the program row is
+// too short, so the child packs the repeating part into the loop row.
+const STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // north, east, south, west
+const PER_GROUP = 7;
+const key = (x, y) => `${x},${y}`;
+
+// ---------- Rules ----------
+// Runs a program and reports every step; a step that cannot happen has ok = false
+function run(level, main, body = [], count = 2) {
+    const orders = main.flatMap((id, i) => (id === 'O'
+        ? Array.from({ length: count }, () => body.map((b, k) => ({ id: b, row: 'loop', i: k }))).flat()
+        : [{ id, row: 'main', i }]));
+    let { x, y, d } = level.start;
+    const dark = new Set(level.lamps);
+    const steps = [];
+    for (const order of orders) {
+        const step = { ...order, ok: true };
+        if (order.id === 'l') d = (d + 3) % 4;
+        else if (order.id === 'r') d = (d + 1) % 4;
+        else if (order.id === 'B') { step.ok = level.lamps.includes(key(x, y)); dark.delete(key(x, y)); }
+        else {
+            const [nx, ny] = [x + STEP[d][0], y + STEP[d][1]];
+            const [from, to] = [level.tiles.get(key(x, y)), level.tiles.get(key(nx, ny))];
+            step.ok = to !== undefined && (order.id === 'F' ? to === from : to !== from && to <= from + 1);
+            if (step.ok) [x, y] = [nx, ny];
+        }
+        steps.push({ ...step, x, y, d });
+        if (!step.ok || !dark.size) break;
+    }
+    return { steps, won: dark.size === 0 };
+}
+
+// ---------- Level maker: writes a program first, then lays tiles under its path ----------
+function lay(orders) {
+    let [x, y, d, h] = [0, 0, 0, 0];
+    const tiles = new Map([[key(0, 0), 0]]);
+    const lamps = [];
+    for (const [id, up] of orders) {
+        if (id === 'l') d = (d + 3) % 4;
+        else if (id === 'r') d = (d + 1) % 4;
+        else if (id === 'B') {
+            if (lamps.includes(key(x, y))) return null;
+            lamps.push(key(x, y));
+        } else {
+            x += STEP[d][0];
+            y += STEP[d][1];
+            if (id === 'J') h += up;
+            if (tiles.has(key(x, y))) return null;
+            tiles.set(key(x, y), h);
+        }
+    }
+    // Going down from the start is fine: the lowest tile becomes the ground
+    const low = Math.min(...tiles.values());
+    if (Math.max(...tiles.values()) - low > 3) return null;
+    tiles.forEach((v, k) => tiles.set(k, v - low));
+    return { tiles, lamps };
+}
+
+const GROUPS = [
+    { icon: '👣', name: 'Walk', say: 'Walk to the blue tile and light it!' },
+    { icon: '↪️', name: 'Turn', say: 'Turn, walk, and light!' },
+    { icon: '🐸', name: 'Jump', say: 'Jump up and down the steps!' },
+    { icon: '💡', name: 'Many lights', say: 'Light all the blue tiles!' },
+    { icon: '🔁', name: 'Repeat', say: 'Put blocks in the pink row. They repeat!' },
+    { icon: '🏆', name: 'Big repeat', say: 'Find the part that repeats!' }
+];
+
+function makeLevel(group, at) {
+    for (let attempt = 0; ; attempt++) {
+        const rng = Kit.random(500 + group * 311 + at * 41 + attempt * 6151);
+        const level = group < 4 ? pathLevel(rng, group, at) : loopLevel(rng, group, at);
+        if (level) return level;
+    }
+}
+function finish(rng, laid, extra) {
+    // Turn the whole board so that levels do not all start facing the same way
+    const quarter = rng.int(4);
+    const spin = (k) => {
+        let [x, y] = k.split(',').map(Number);
+        for (let i = 0; i < quarter; i++) [x, y] = [-y, x];
+        return [x, y];
+    };
+    const all = [...laid.tiles.keys()].map(spin);
+    const minX = Math.min(...all.map((c) => c[0]));
+    const minY = Math.min(...all.map((c) => c[1]));
+    const move = (k) => { const [x, y] = spin(k); return key(x - minX, y - minY); };
+    const w = Math.max(...all.map((c) => c[0])) - minX + 1;
+    const h = Math.max(...all.map((c) => c[1])) - minY + 1;
+    if (w > 7 || h > 6) return null;
+    const [x, y] = move('0,0').split(',').map(Number);
+    const level = {
+        w, h, start: { x, y, d: quarter }, lamps: laid.lamps.map(move),
+        tiles: new Map([...laid.tiles].map(([k, v]) => [move(k), v])), ...extra
+    };
+    // A few spare tiles beside the way, so the way has to be found
+    [...level.tiles].forEach(([k, v]) => {
+        if (rng.next() > 0.3) return;
+        const [tx, ty] = k.split(',').map(Number);
+        const [dx, dy] = rng.pick(STEP);
+        const spare = key(tx + dx, ty + dy);
+        if (tx + dx >= 0 && ty + dy >= 0 && tx + dx < w && ty + dy < h && !level.tiles.has(spare)) level.tiles.set(spare, v);
+    });
+    return level;
+}
+function pathLevel(rng, group, at) {
+    const goal = [2, 4, 4, 6][group] + Math.floor(at * [0.5, 0.7, 0.7, 0.5][group]);
+    const orders = [];
+    const lampsWanted = group === 3 ? 2 + Math.floor(at / 3) : group === 0 && at > 3 ? 2 : 1;
+    while (orders.length < goal) {
+        const roll = rng.next();
+        const last = orders.length ? orders[orders.length - 1][0] : '';
+        const turnOk = group > 0 && !'lr'.includes(last || 'l');
+        if (turnOk && roll < 0.34) orders.push([rng.pick(['l', 'r'])]);
+        else if (group >= 2 && roll < (group === 2 ? 0.8 : 0.55)) orders.push(['J', rng.pick([1, 1, -1])]);
+        else orders.push(['F']);
+    }
+    while ('lr'.includes(orders[orders.length - 1][0])) orders.pop();
+    if (group === 1 && !orders.some(([o]) => 'lr'.includes(o))) return null;
+    if (group === 2 && orders.filter(([o]) => o === 'J').length < 1 + Math.floor(at / 3)) return null;
+    // Lamps go after a move, the last one always at the end
+    const moves = orders.map(([o], i) => ('FJ'.includes(o) ? i : -1)).filter((i) => i >= 0 && i < orders.length - 1);
+    if (moves.length < lampsWanted - 1) return null;
+    const lit = new Set(rng.shuffle(moves).slice(0, lampsWanted - 1).concat(orders.length - 1));
+    const full = orders.flatMap((o, i) => (lit.has(i) ? [o, ['B']] : [o]));
+    const laid = lay(full);
+    if (!laid || full.length > 13) return null;
+    const answer = { main: full.map(([o]) => o), loop: [], count: 2 };
+    return finish(rng, laid, { answer, slots: Math.min(14, full.length + 1), loop: 0 });
+}
+function loopLevel(rng, group, at) {
+    // Steps climb at most three tiles, so levels with jumps repeat less
+    const count = group === 4 ? 2 + (at % 2 ? at % 3 && 1 : at % 3) : 2 + rng.int(at % 2 ? 2 : 3);
+    const size = group === 4 ? 2 + Math.floor(at / 3) : 3 + Math.floor(at / 3);
+    const body = [];
+    while (body.length < size - 1) {
+        const last = body.length ? body[body.length - 1][0] : 'l';
+        if (!'lr'.includes(last) && rng.next() < 0.4) body.push([rng.pick(['l', 'r'])]);
+        else if (rng.next() < (at % 2 ? 0.5 : 0.15)) body.push(['J', rng.pick([1, -1])]);
+        else body.push(['F']);
+    }
+    if (!body.some(([o]) => 'FJ'.includes(o))) return null;
+    // The lamp follows the last move; a turn may come after it
+    const lastMove = body.map(([o]) => 'FJ'.includes(o)).lastIndexOf(true);
+    body.splice(lastMove + 1, 0, ['B']);
+    const lead = group === 5 ? rng.pick([[['F']], [['F'], ['l']], [['F'], ['r']], [['l']], [['r']]]) : [];
+    const laid = lay([...lead, ...Array.from({ length: count }, () => body).flat()]);
+    if (!laid) return null;
+    const answer = { main: [...lead.map(([o]) => o), 'O'], loop: body.map(([o]) => o), count };
+    return finish(rng, laid, { answer, slots: answer.main.length, loop: answer.loop.length });
+}
+
+// ---------- Drawing ----------
+let level, robot, lampToys, coder, usedHint;
+const RISE = 0.42;
+const spot = (x, y) => [x - (level.w - 1) / 2, level.tiles.get(key(x, y)) * RISE, y - (level.h - 1) / 2];
+const ON = { color: 0xffe25c, more: { emissive: 0xd9a400, emissiveIntensity: 0.6 } };
+
+function makeRobot() {
+    const g = Kit.group(Kit.world);
+    const body = Kit.group(g);
+    [-0.12, 0.12].forEach((x) => Kit.add(body, Kit.box(0.16, 0.14, 0.24, 0.05), 0xff8a3d, [x, 0.07, 0.02]));
+    Kit.add(body, Kit.box(0.44, 0.34, 0.34, 0.1), 0xff8a3d, [0, 0.3, 0]);
+    Kit.add(body, Kit.box(0.22, 0.14, 0.05, 0.02), 0xfff3dc, [0, 0.31, 0.17]);
+    [-1, 1].forEach((s) => Kit.add(body, Kit.ball(0.08), 0xffd23f, [s * 0.28, 0.28, 0.04]));
+    Kit.add(body, Kit.box(0.56, 0.4, 0.42, 0.12), 0x35a7f2, [0, 0.66, 0]);
+    Kit.add(body, Kit.box(0.44, 0.27, 0.05, 0.02), 0xeaf6ff, [0, 0.66, 0.2]);
+    Kit.face(body, 0, 0.69, 0.23, 0.62);
+    Kit.add(body, Kit.tube(0.02, 0.02, 0.16), 0x7282a8, [0, 0.92, 0]);
+    g.userData.bulb = Kit.add(body, Kit.ball(0.08), 0xf2484b, [0, 1.02, 0]);
+    // A pointer on the ground shows which way "forward" is
+    Kit.add(g, Kit.cone(0.11, 0.2, 3), 0xffffff, [0, 0.03, 0.42], [Math.PI / 2, Math.PI, 0], [1, 1, 0.3]);
+    Kit.idle((t) => { body.position.y = Math.abs(Math.sin(t * 2.4)) * 0.03; });
+    return g;
+}
+
+function start(group, at) {
+    usedHint = false;
+    level = makeLevel(group, at);
+    Kit.island(level.w + 0.8, level.h + 0.8, 0x8093c9, 0x5d6ea6);
+    lampToys = new Map();
+    level.tiles.forEach((h, k) => {
+        const [x, y, z] = spot(...k.split(',').map(Number));
+        const tall = h * RISE + 0.2;
+        const isLamp = level.lamps.includes(k);
+        Kit.add(Kit.world, Kit.box(0.94, tall, 0.94, 0.06), isLamp ? 0x9fc4ea : 0xe9eefb, [x, y - tall / 2, z]);
+        for (let i = 1; i <= h; i++) Kit.add(Kit.world, Kit.box(0.96, 0.05, 0.96, 0.02), 0xb7c4e8, [x, i * RISE - 0.06, z]);
+        if (isLamp) lampToys.set(k, Kit.add(Kit.world, Kit.box(0.74, 0.08, 0.74, 0.035), 0x2f8df0, [x, y + 0.02, z]));
+    });
+    robot = makeRobot();
+    home();
+    coder = Kit.coder({
+        palette: ['l', 'F', 'r', ...(group >= 2 ? ['J'] : []), 'B', ...(level.loop ? ['O'] : [])],
+        slots: level.slots, loop: level.loop, onRun: play, onHint: hint
+    });
+    const top = Math.max(...level.tiles.values()) * RISE;
+    Kit.view(level.w + 0.9, level.h * 0.8 + 1.7 + top * 0.5, [0, top * 0.4 + 0.2, 0], 0.78);
+    Kit.say(GROUPS[group].say);
+}
+function home() {
+    const { x, y, d } = level.start;
+    robot.position.set(...spot(x, y));
+    robot.rotation.y = turnTo(d);
+    robot.userData.d = robot.rotation.y;
+    lampToys.forEach((toy) => { toy.material = Kit.mat(0x2f8df0); });
+}
+const turnTo = (d) => Math.PI - (d * Math.PI) / 2;
+
+async function play({ main, loop, count }) {
+    home();
+    const { steps, won } = run(level, main, loop, count);
+    let d = level.start.d;
+    for (const step of steps) {
+        coder.mark(step.row, step.i, step.ok ? 'run' : 'bad');
+        if (!step.ok) {
+            Kit.sound('oops');
+            await Kit.shake(robot, 0.1);
+            break;
+        }
+        if (step.id === 'l' || step.id === 'r') {
+            Kit.sound('tap');
+            await Kit.to(robot.rotation, { y: robot.rotation.y + (step.id === 'l' ? 1 : -1) * (Math.PI / 2) }, 260);
+            d = step.d;
+        } else if (step.id === 'B') {
+            Kit.sound('place');
+            lampToys.get(key(step.x, step.y)).material = Kit.mat(ON.color, ON.more);
+            await Kit.hop(robot.userData.bulb, 0.25, 300);
+        } else {
+            const [x, y, z] = spot(step.x, step.y);
+            Kit.sound('step');
+            if (step.id === 'J') {
+                const peak = Math.max(y, robot.position.y) + 0.45;
+                Kit.to(robot.position, { x, z }, 400, 'both');
+                await Kit.to(robot.position, { y: peak }, 200);
+                await Kit.to(robot.position, { y }, 200, 'line');
+            } else await Kit.to(robot.position, { x, z }, 320, 'both');
+        }
+    }
+    if (!won) {
+        Kit.say('Almost! Change a block.', false);
+        await Kit.wait(500);
+        home();
+        coder.mark();
+        return;
+    }
+    await Kit.hop(robot, 0.5, 400);
+    coder.mark();
+    Kit.done(usedHint || main.length + loop.length > level.answer.main.length + level.answer.loop.length ? 2 : 3);
+}
+
+function hint(state) {
+    usedHint = true;
+    Kit.sound('place');
+    const { main, loop, count } = level.answer;
+    for (const [row, right] of [['loop', loop], ['main', main]]) {
+        let same = 0;
+        while (same < state[row].length && state[row][same] === right[same]) same += 1;
+        if (same === right.length && state[row].length === same) continue;
+        state[row] = right.slice(0, same + 1);
+        return;
+    }
+    state.count = count;
+}
+
+Kit.start({
+    title: 'Lights', gesture: 'tap', sky: ['#4a5fb5', '#c9d6ff'],
+    groups: GROUPS.map((g) => ({ ...g, count: PER_GROUP })),
+    start
+});
+</script>
+</body>
+</html>

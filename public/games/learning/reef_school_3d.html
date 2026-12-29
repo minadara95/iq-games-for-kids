@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Reef School 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script src="/assets/js/toy-quiz.js"></script>
+<script>
+// A little fish teacher leads five calm sea games. No points, no clock, nothing to lose:
+// after a while the teacher simply swims over to the right answer.
+const { COLORS, world, TOYS } = Kit;
+const PAINT = ['red', 'blue', 'yellow', 'green', 'purple', 'orange', 'pink'];
+
+const legs = (g, color, n, r, y) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; Kit.add(g, Kit.ball(0.1), color, [Math.cos(a) * r, y, Math.sin(a) * r], [0, -a, 0], [1.7, 0.8, 0.8]); } };
+Object.assign(TOYS, {
+    crab: (g, c = COLORS.red) => {
+        Kit.add(g, Kit.ball(0.34), c, [0, 0.36, 0], [0, 0, 0], [1.25, 0.75, 0.9]);
+        [-1, 1].forEach((s) => {
+            Kit.add(g, Kit.ball(0.15), c, [s * 0.52, 0.56, 0.12], [0, 0, s * 0.5], [1, 1.2, 0.8]);
+            [-0.16, 0.02, 0.2].forEach((z) => Kit.add(g, Kit.tube(0.035, 0.035, 0.3), c, [s * 0.44, 0.17, z], [0, 0, s * 0.9]));
+        });
+        Kit.face(g, 0, 0.45, 0.29, 0.9);
+    },
+    octopus: (g, c = COLORS.purple) => {
+        Kit.add(g, Kit.ball(0.34), c, [0, 0.6, 0], [0, 0, 0], [1, 1.05, 1]);
+        legs(g, c, 8, 0.3, 0.14);
+        Kit.face(g, 0, 0.58, 0.32);
+    },
+    starfish: (g, c = COLORS.orange) => { Kit.add(g, Kit.starGeo(), c, [0, 0.48, 0], [0, 0, 0], 0.95); Kit.face(g, 0, 0.5, 0.17, 0.75); },
+    turtle: (g) => {
+        Kit.add(g, Kit.ball(0.36), 0x3a9d5d, [0, 0.34, -0.05], [0, 0, 0], [1.1, 0.75, 1.1]);
+        Kit.add(g, Kit.ball(0.36), 0xffe0a3, [0, 0.24, -0.05], [0, 0, 0], [1.05, 0.45, 1.05]);
+        Kit.add(g, Kit.ball(0.2), 0x8ee07a, [0, 0.44, 0.38]);
+        [[-0.38, 0.2], [0.38, 0.2], [-0.34, -0.3], [0.34, -0.3]].forEach(([x, z]) => Kit.add(g, Kit.ball(0.14), 0x8ee07a, [x, 0.14, z], [0, 0, 0], [1.3, 0.5, 1]));
+        Kit.face(g, 0, 0.48, 0.55, 0.6);
+    },
+    whale: (g, c = 0x5b8def) => {
+        Kit.add(g, Kit.ball(0.42), c, [0, 0.45, 0], [0, 0, 0], [1.25, 0.95, 0.95]);
+        Kit.add(g, Kit.ball(0.36), 0xeaf4ff, [0.03, 0.33, 0.06], [0, 0, 0], [1.2, 0.72, 0.98]);
+        [-1, 1].forEach((s) => Kit.add(g, Kit.ball(0.15), c, [-0.6, 0.72 + s * 0.02, s * 0.12], [s * 0.5, 0, 0.7], [1.3, 0.4, 0.8]));
+        Kit.add(g, Kit.cone(0.1, 0.24), 0xbfe8ff, [0.05, 0.96, 0], [Math.PI, 0, 0]);
+        Kit.face(g, 0.14, 0.52, 0.38, 0.75);
+    },
+    jellyfish: (g, c = COLORS.pink) => {
+        Kit.add(g, Kit.ball(0.36), c, [0, 0.66, 0], [0, 0, 0], [1, 0.75, 1]);
+        [-0.2, -0.07, 0.07, 0.2].forEach((x, i) => Kit.add(g, Kit.tube(0.04, 0.02, 0.46), 0xffc4dd, [x, 0.28, (i % 2) * 0.14 - 0.07], [0, 0, x * 0.5]));
+        Kit.face(g, 0, 0.62, 0.33, 0.85);
+    },
+    shell: (g, c = 0xffc9a8) => {
+        for (let i = -2; i <= 2; i++) Kit.add(g, Kit.ball(0.13), i % 2 ? 0xffe6d6 : c, [Math.sin(i * 0.42) * 0.24, 0.24 + Math.cos(i * 0.42) * 0.24, 0], [0, 0, -i * 0.42], [0.9, 2.2, 0.9]);
+        Kit.add(g, Kit.ball(0.12), c, [0, 0.13, 0], [0, 0, 0], [1.6, 0.7, 1]);
+    }
+});
+const SEA = ['crab', 'octopus', 'starfish', 'turtle', 'whale', 'jellyfish', 'shell', 'fish'];
+const TINTS = { fish: PAINT, octopus: PAINT, crab: PAINT, starfish: PAINT, jellyfish: PAINT };
+
+// ---------- The teacher ----------
+let teacher, waitFor;
+function callTeacher() {
+    teacher = Kit.toy('fish', COLORS.orange, world);
+    const hat = Kit.group(teacher, 0.08, 0.8, 0);
+    Kit.add(hat, Kit.box(0.46, 0.04, 0.4, 0.015), 0x28324b, [0, 0.09, 0]);
+    Kit.add(hat, Kit.tube(0.16, 0.18, 0.13), 0x28324b, [0, 0.02, 0]);
+    Kit.add(hat, Kit.ball(0.045), COLORS.yellow, [0.2, 0.05, 0.16]);
+    teacher.scale.setScalar(0.85);
+    teacher.position.set(-2.6, 1.6, -2.2);
+    waitFor = { time: 0, target: null };
+    const w = waitFor;
+    Kit.idle((t, dt) => {
+        w.time += dt;
+        // Quietly swims towards the answer when the child needs a while
+        const seat = w.target?.();
+        const helping = w.time > 9 && seat;
+        const goal = helping ? { x: seat.x - 0.2, y: 1.75, z: seat.z } : { x: Math.sin(t * 0.5) * 2, y: 1.25, z: -2.7 };
+        const k = Math.min(1, dt * 1.6);
+        const dx = goal.x - teacher.position.x;
+        teacher.position.x += dx * k;
+        teacher.position.y += (goal.y + Math.sin(t * 3) * 0.12 - teacher.position.y) * k;
+        teacher.position.z += (goal.z - teacher.position.z) * k;
+        teacher.rotation.y = helping ? 0 : Math.cos(t * 0.5) > 0 ? 0 : Math.PI;
+        teacher.rotation.x = Math.sin(t * 5) * 0.06;
+    });
+}
+function sea() {
+    const rng = Kit.random(7);
+    for (let i = 0; i < 12; i++) {
+        const b = Kit.add(world, Kit.ball(0.1 + rng.next() * 0.1), new Kit.T.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.5 }), [(rng.next() - 0.5) * 9, 0, -3 - rng.next() * 2]);
+        const [speed, from] = [0.4 + rng.next() * 0.5, rng.next() * 7];
+        Kit.idle((t) => { b.position.y = ((t * speed + from) % 7) - 2; });
+    }
+}
+function weeds(x, z, color) {
+    const g = Kit.group(world, x, 0, z);
+    [[-0.12, 0.9], [0.05, 1.3], [0.2, 0.75]].forEach(([dx, h], i) => {
+        const w = Kit.group(g, dx, 0, i * 0.08);
+        Kit.add(w, Kit.ball(0.1), color, [0, h / 2, 0], [0, 0, 0], [0.9, h * 5, 0.5]);
+        Kit.idle((t) => { w.rotation.z = Math.sin(t * 1.3 + i + x) * 0.14; });
+    });
+}
+
+async function ask(q) {
+    Kit.clear();
+    sea();
+    callTeacher();
+    waitFor.target = () => q.choices[q.right].parent?.position;
+    q.ground = 0xffe6ae;
+    const promise = Quiz.ask(q);
+    const half = Math.max((q.perRow || q.choices.length) * (q.gap || 1.55), (q.items?.length || 0) * 1.05, q.size?.[0] || 0) / 2;
+    weeds(-half - 0.1, -1.3, 0x3fae7a);
+    weeds(half + 0.1, -1.2, COLORS.pink);
+    await promise;
+}
+
+// ---------- Games ----------
+const dressed = (rng, name) => ({ toy: name, color: TINTS[name] ? rng.pick(TINTS[name]) : undefined });
+const show = (thing) => (g) => { const t = Quiz.toyOf(thing); t.scale.setScalar(1.7); g.add(t); Kit.idle((time) => { t.rotation.y = Math.sin(time * 1.2) * 0.3; }); };
+
+function same(rng, at) {
+    // First whole animals, then colours of one animal
+    const n = Math.min(4, 2 + Math.floor((at + 1) / 2));
+    const kind = rng.pick(Object.keys(TINTS));
+    const list = at < 3 ? rng.shuffle(SEA).slice(0, n).map((s) => dressed(rng, s)) : rng.shuffle(PAINT).slice(0, n).map((color) => ({ toy: kind, color }));
+    const right = rng.int(n);
+    return { say: 'Find my friend! Which one is the same?', draw: show(list[right]), size: [4.6, 2.6], choices: list.map(Quiz.toyOf), right };
+}
+function named(rng, at) {
+    const n = Math.min(5, 3 + Math.floor(at / 2));
+    const list = rng.shuffle(SEA).slice(0, n);
+    const right = rng.int(n);
+    return { say: `Where is the ${list[right]}?`, choices: list.map((s) => Quiz.toyOf(dressed(rng, s))), right, after: `${list[right]}!`, perRow: n > 4 ? 3 : n };
+}
+function row(rng, at) {
+    const unit = ['AB', 'AB', 'ABB', 'ABC', 'AABB', 'ABCB'][at];
+    const pool = at % 2 ? rng.shuffle(SEA).slice(0, 3).map((s) => dressed(rng, s)) : rng.shuffle(PAINT).slice(0, 3).map((color) => ({ toy: 'fish', color }));
+    const long = Math.min(8, unit.length * 2 + (unit.length < 4 ? 1 : 0));
+    const items = Array.from({ length: long }, (_, i) => pool['ABC'.indexOf(unit[i % unit.length])]);
+    const order = rng.shuffle([0, 1, 2]);
+    return { say: 'The fish swim in a row. Who comes next?', items: items.map((t, i) => (i === long - 1 ? null : Quiz.toyOf(t))), choices: order.map((i) => Quiz.toyOf(pool[i])), right: order.indexOf('ABC'.indexOf(unit[(long - 1) % unit.length])) };
+}
+function many(rng, at) {
+    const n = Math.min(10, 1 + at + rng.int(4));
+    const thing = dressed(rng, rng.pick(SEA));
+    const options = Quiz.near(rng, n, 1, 10);
+    return { say: 'How many are swimming here?', draw: (g) => Quiz.heap(g, thing, n), size: [6, 1.8 + Math.ceil(n / 5) * 0.85], choices: options.map((v) => Quiz.card(v)), right: options.indexOf(n), after: `${n}!` };
+}
+
+// Fish come one by one; tap the coral home where each belongs
+async function homes(rng, at) {
+    Kit.clear();
+    sea();
+    callTeacher();
+    const n = at < 2 ? 2 : 3;
+    const bySize = at === 1 || at === 4;
+    const colors = rng.shuffle(PAINT).slice(0, n);
+    const sizes = n === 2 ? [0.65, 1.3] : [0.55, 0.95, 1.4];
+    const gap = 2.1;
+    Kit.island(n * gap + 1, 4.8, 0xffe6ae, 0xe0a45c);
+    Kit.view(n * gap + 1.2, 4.9, [0, 0.6, 0], 0.6);
+    Kit.say(bySize ? 'Big fish, small fish! Tap the right home.' : 'Take every fish home. Tap the same colour!');
+    const caves = colors.map((color, i) => {
+        const g = Kit.group(world, (i - (n - 1) / 2) * gap, 0, -0.9);
+        const s = bySize ? 0.55 + sizes[i] * 0.4 : 0.95;
+        const c = bySize ? COLORS.pink : COLORS[color];
+        Kit.add(g, Kit.ring(0.62 * s, 0.24 * s, Math.PI), c, [0, 0.1, 0]);
+        Kit.add(g, Kit.tube(0.6 * s, 0.6 * s, 0.06), 0x28527a, [0, 0.36 * s, -0.12], [Math.PI / 2, 0, 0], [1, 1, 1]);
+        [-1, 1].forEach((k) => { Kit.add(g, Kit.ball(0.2), c, [k * 0.66 * s, 0.16, 0.12]); Kit.add(g, Kit.ball(0.13), c, [k * 0.4 * s, 0.85 * s, 0.1]); });
+        return { g, i };
+    });
+    const queue = rng.shuffle([...Array(n * 2 + (at > 2 ? 1 : 0)).keys()].map((k) => k % n));
+    for (const home of queue) {
+        const fish = Kit.group(world, -n * gap * 0.5 - 1, 0.35, 1.3);
+        const body = Kit.toy('fish', bySize ? COLORS.blue : COLORS[colors[home]], fish);
+        body.scale.setScalar(bySize ? sizes[home] : 1.15);
+        Kit.idle((t) => { body.rotation.x = Math.sin(t * 6) * 0.08; });
+        await Kit.to(fish.position, { x: 0 }, 700);
+        waitFor.time = 0;
+        waitFor.target = () => caves[home].g.position;
+        await new Promise((resolve) => {
+            caves.forEach((cave) => Kit.touch(cave.g, {
+                tap: async () => {
+                    if (cave.i !== home) { Kit.sound('tap'); Kit.shake(fish); return; }
+                    caves.forEach((c) => Kit.untouch(c.g));
+                    Kit.sound('good');
+                    waitFor.time = 0;
+                    await Kit.to(fish.position, { x: cave.g.position.x, y: 0.15, z: -0.3 }, 480, 'both');
+                    Kit.hop(cave.g, 0.2);
+                    await Kit.to(fish.scale, { x: 0.05, y: 0.05, z: 0.05 }, 260);
+                    world.remove(fish);
+                    resolve();
+                }
+            }, 0.9));
+            Kit.debug.solve = () => caves[home];
+        });
+    }
+}
+
+const GAMES = [same, homes, row, many, named];
+async function start(group, at, index) {
+    for (let round = 0; round < (group === 1 ? 1 : 3); round++) {
+        const rng = Kit.random(index * 41 + round * 5 + 9);
+        if (group === 1) await homes(rng, at);
+        else await ask(GAMES[group](rng, at));
+    }
+    // Every finished lesson earns the same: there is no score here
+    Kit.done(3, Kit.random(index + 3).pick(['🐚', '🫧', '🪸', '🐠', '🦀', '🐙']));
+}
+
+Kit.start({
+    title: 'Reef School', gesture: 'tap', sky: ['#1b9fd8', '#a8f0e4'],
+    groups: [['🐠', 'Same friends'], ['🪸', 'Go home'], ['🌊', 'Who is next?'], ['🔢', 'Counting'], ['👀', 'Find me']].map(([icon, name]) => ({ icon, name, count: 6 })),
+    start
+});
+</script>
+</body>
+</html>

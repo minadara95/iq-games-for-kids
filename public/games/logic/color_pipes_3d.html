@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Color Pipes 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Join the two ends of every colour with a pipe. Pipes never cross, and together they fill the board.
+const { COLORS, world } = Kit;
+const SIZES = [4, 5, 6, 7, 8];
+const PER_GROUP = 12;
+const PAINT = [COLORS.red, COLORS.blue, COLORS.yellow, COLORS.green, COLORS.purple, COLORS.orange, 0x8df0ff, COLORS.pink, 0x9a5b2e];
+const MARKS = ['●', '■', '▲', '★', '♥', '◆', '✚', '☾', '✖'];
+
+// ---------- Board maker: one walk over the whole board, cut into pieces ----------
+function makeBoard(group, at) {
+    const n = SIZES[group];
+    const total = n * n;
+    const rng = Kit.random(group * 500 + at * 13 + 21);
+    const near = (c) => [c % n ? c - 1 : -1, c % n < n - 1 ? c + 1 : -1, c - n, c + n].filter((k) => k >= 0 && k < total);
+    for (;;) {
+        let walk = [];
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) walk.push(y * n + (y % 2 ? n - 1 - x : x));
+        // Bend the walk at a random end, many times
+        for (let i = 0; i < total * 12; i++) {
+            if (rng.next() < 0.5) walk.reverse();
+            const end = walk[walk.length - 1];
+            const to = walk.indexOf(rng.pick(near(end)));
+            if (to < walk.length - 2) walk = [...walk.slice(0, to + 1), ...walk.slice(to + 1).reverse()];
+        }
+        const colors = Math.min(PAINT.length, n - (at < 4 ? 1 : 0) + (group > 2 && at > 8 ? 1 : 0));
+        const shortest = 3;
+        const lengths = Array(colors).fill(shortest);
+        for (let left = total - colors * shortest; left > 0; left--) lengths[rng.int(colors)] += 1;
+        let from = 0;
+        const paths = lengths.map((l) => walk.slice(from, (from += l)));
+        // Two ends side by side would invite a pipe that skips the rest
+        if (paths.every((p) => !near(p[0]).includes(p[p.length - 1]))) return { n, paths: rng.shuffle(paths) };
+    }
+}
+
+// ---------- Playing ----------
+let board, drawn, owner, pipes, joined, hints, active, finished;
+const spot = (c) => [(c % board.n) - (board.n - 1) / 2, 0, Math.floor(c / board.n) - (board.n - 1) / 2];
+const touching = (a, b) => (Math.abs(a - b) === board.n) || (Math.abs(a - b) === 1 && Math.floor(a / board.n) === Math.floor(b / board.n));
+const ends = (color) => [board.paths[color][0], board.paths[color][board.paths[color].length - 1]];
+const isJoined = (color) => { const [a, b] = ends(color); const p = drawn[color]; return p.length > 1 && p.includes(a) && p.includes(b); };
+
+function start(group, at) {
+    board = makeBoard(group, at);
+    const { n, paths } = board;
+    drawn = paths.map(() => []);
+    owner = new Map();
+    joined = new Set();
+    hints = 0;
+    active = -1;
+    finished = false;
+    Kit.island(n + 0.7, n + 0.7, 0x31456f, 0x22345a);
+    for (let c = 0; c < n * n; c++) {
+        const [x, , z] = spot(c);
+        Kit.add(world, Kit.box(0.94, 0.08, 0.94, 0.035), 0x4a629a, [x, 0.02, z]);
+    }
+    pipes = paths.map(() => Kit.group(world));
+    paths.forEach((p, color) => ends(color).forEach((c) => {
+        const [x, , z] = spot(c);
+        const g = Kit.group(world, x, 0, z);
+        Kit.add(g, Kit.tube(0.36, 0.4, 0.3, 30), PAINT[color], [0, 0.18, 0]);
+        Kit.label(g, MARKS[color], 0.42, '#ffffff', [0, 0.36, 0], [-Math.PI / 2, 0, 0]);
+        Kit.grow(g, 1, color * 60);
+        paths[color].toys = [...(paths[color].toys || []), g];
+    }));
+    Kit.setTray(Kit.tools([['💡', 'Hint', hint], ['🔄', 'Clear the board', () => { Kit.sound('fizz'); paths.forEach((_, c) => cut(c, 0)); }]]));
+    Kit.view(n + 0.9, n + 0.9, [0, 0, 0], 1.18);
+    Kit.say(group === 0 && at < 3 ? 'Draw a pipe between the same colours. Fill every square!' : 'Join the colours and fill the board!');
+    Kit.on({ down: begin, move: draw, up: () => { active = -1; check(); } });
+    Kit.debug.solve = async () => { for (let c = 0; c < paths.length; c++) { cut(c, 0); paths[c].forEach((cell) => put(c, cell)); await Kit.wait(60); } check(); };
+}
+function cellAt(event) {
+    const p = Kit.pointOn(event, 'y', 0.15);
+    if (!p) return -1;
+    const [x, y] = [Math.round(p.x + (board.n - 1) / 2), Math.round(p.z + (board.n - 1) / 2)];
+    return x >= 0 && y >= 0 && x < board.n && y < board.n ? y * board.n + x : -1;
+}
+const endOwner = (cell) => board.paths.findIndex((_, c) => ends(c).includes(cell));
+function begin(event) {
+    if (finished) return;
+    const cell = cellAt(event);
+    if (cell < 0) return;
+    const color = endOwner(cell);
+    if (color >= 0) {
+        active = color;
+        cut(color, 0);
+        put(color, cell);
+        Kit.sound('tap');
+    } else if (owner.has(cell)) {
+        // Pick up a pipe anywhere along the way
+        active = owner.get(cell);
+        cut(active, drawn[active].indexOf(cell) + 1);
+        Kit.sound('tap');
+    }
+}
+function draw(event) {
+    if (active < 0 || finished) return;
+    const goal = cellAt(event);
+    if (goal < 0) return;
+    // A quick finger can skip squares, so walk there one by one
+    for (let i = 0; i < 16; i++) {
+        const path = drawn[active];
+        const last = path[path.length - 1];
+        if (last === goal || last === undefined) return;
+        const n = board.n;
+        const dx = (goal % n) - (last % n);
+        const dy = Math.floor(goal / n) - Math.floor(last / n);
+        const next = last + (Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : Math.sign(dy) * n);
+        if (!step(next)) return;
+    }
+}
+function step(cell) {
+    const path = drawn[active];
+    const back = path.indexOf(cell);
+    if (back >= 0) { cut(active, back + 1); return true; }
+    if (isJoined(active)) return false;
+    const end = endOwner(cell);
+    if (end >= 0 && end !== active) return false;
+    if (!touching(path[path.length - 1], cell)) return false;
+    if (owner.has(cell)) { const other = owner.get(cell); cut(other, drawn[other].indexOf(cell)); Kit.sound('pop'); }
+    put(active, cell);
+    if (isJoined(active)) {
+        Kit.sound('good');
+        board.paths[active].toys.forEach((t) => Kit.hop(t, 0.35));
+    }
+    return true;
+}
+function piece(color, from, cell) {
+    const [x, , z] = spot(cell);
+    const g = Kit.group(pipes[color]);
+    Kit.add(g, Kit.ball(0.2), PAINT[color], [x, 0.2, z]);
+    if (from !== undefined) {
+        const [px, , pz] = spot(from);
+        Kit.add(g, Kit.tube(0.2, 0.2, 1), PAINT[color], [(x + px) / 2, 0.2, (z + pz) / 2], px === x ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2]);
+    }
+}
+function put(color, cell) {
+    if (owner.has(cell) && owner.get(cell) !== color) { const other = owner.get(cell); cut(other, drawn[other].indexOf(cell)); }
+    piece(color, drawn[color][drawn[color].length - 1], cell);
+    drawn[color].push(cell);
+    owner.set(cell, color);
+}
+function cut(color, length) {
+    if (drawn[color].length <= length) return;
+    drawn[color].splice(length).forEach((c) => owner.delete(c));
+    pipes[color].children.slice(length).forEach((g) => pipes[color].remove(g));
+}
+async function check() {
+    if (finished || !board.paths.every((_, c) => isJoined(c))) return;
+    const empty = [];
+    for (let c = 0; c < board.n * board.n; c++) if (!owner.has(c)) empty.push(c);
+    if (empty.length) {
+        Kit.say('Almost! Fill the empty squares too.', false);
+        empty.forEach((c) => {
+            const [x, , z] = spot(c);
+            const glow = Kit.add(world, Kit.box(0.94, 0.09, 0.94, 0.035), COLORS.yellow, [x, 0.03, z]);
+            Kit.to(glow.scale, { x: 0.5, z: 0.5 }, 1100, 'hop').then(() => world.remove(glow));
+        });
+        return;
+    }
+    finished = true;
+    board.paths.forEach((p) => p.toys.forEach((t) => Kit.hop(t, 0.5, 500)));
+    await Kit.wait(600);
+    Kit.done(hints ? 2 : 3);
+}
+// Lays one whole pipe that is not right yet
+function hint() {
+    if (finished) return;
+    const right = (c) => String(drawn[c]) === String(board.paths[c]) || String([...drawn[c]].reverse()) === String(board.paths[c]);
+    const color = board.paths.findIndex((_, c) => !right(c));
+    if (color < 0) return;
+    hints += 1;
+    cut(color, 0);
+    board.paths[color].forEach((cell) => put(color, cell));
+    Kit.sound('place');
+    check();
+}
+
+Kit.start({
+    title: 'Pipes', gesture: 'drag', sky: ['#4b5fd6', '#ffc6e5'],
+    groups: SIZES.map((n, i) => ({ icon: ['🟢', '🔵', '🟣', '🟠', '🔴'][i], name: `${n} by ${n}`, count: PER_GROUP })),
+    start
+});
+</script>
+</body>
+</html>

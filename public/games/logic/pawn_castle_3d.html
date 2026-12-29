@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Pawn Castle 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script src="/assets/js/toy-quiz.js"></script>
+<script>
+// A little pawn walks to the castle to become a queen. Every stepping stone is a game:
+// pairs at the gate, memory in the library, paths in the garden, planning in the tower.
+const { COLORS, world } = Kit;
+const SKILL = 'iq_castle_skill';
+const PER_AREA = 5;
+const AREAS = [
+    { icon: '🚪', name: 'Gate', ground: 0x9be38a },
+    { icon: '📚', name: 'Library', ground: 0xe7c9a0 },
+    { icon: '🌷', name: 'Garden', ground: 0xa6e3b4 },
+    { icon: '🏰', name: 'Tower', ground: 0xc9c4f2 }
+];
+let skill = window.IQ.store.get(SKILL, 0);
+
+async function start(area, at, index) {
+    await walk(area, at);
+    Kit.clear();
+    // The skill level shifts how hard the next stone is, in both directions
+    const hard = Math.max(0, Math.min(6, at + skill));
+    const rng = Kit.random(Math.floor(Math.random() * 1e9));
+    const misses = await [pairs, memory, garden, tower][area](rng, hard);
+    const stars = Kit.starsFor(misses);
+    skill = Math.max(-2, Math.min(2, skill + (stars === 3 ? 0.5 : stars === 1 ? -1 : 0)));
+    window.IQ.store.set(SKILL, skill);
+    Kit.done(stars, index === 19 ? '👑' : at === PER_AREA - 1 ? '🗝️' : '');
+}
+
+// ---------- The road ----------
+function building(area) {
+    const g = Kit.group(world);
+    const stone = [0xd8dff0, 0xd9a066, 0x4cbf62, 0xb9a7f0][area];
+    if (area === 2) {
+        [[-0.9, 0], [0, -0.5], [0.9, 0]].forEach(([x, z]) => { const t = Kit.toy('tree', undefined, g); t.position.set(x, 0, z); t.scale.setScalar(1.9); });
+        [[-0.5, 0.7], [0.45, 0.75]].forEach(([x, z]) => { const t = Kit.toy('flower', undefined, g); t.position.set(x, 0, z); });
+        return g;
+    }
+    const high = [1.5, 1.6, 0, 2.6][area];
+    Kit.add(g, Kit.box(2, high, 1.2, 0.1), stone, [0, high / 2, 0]);
+    [-1.1, 1.1].forEach((x) => {
+        Kit.add(g, Kit.tube(0.42, 0.46, high + 0.6, 18), stone, [x, (high + 0.6) / 2, 0.2]);
+        Kit.add(g, Kit.cone(0.56, 0.8, 18), [COLORS.red, COLORS.blue, 0, COLORS.pink][area], [x, high + 1, 0.2]);
+    });
+    Kit.add(g, Kit.box(0.7, 1, 0.16, 0.06), 0x7a4a24, [0, 0.5, 0.6]);
+    Kit.add(g, Kit.ball(0.06), COLORS.yellow, [0.2, 0.5, 0.7]);
+    if (area === 1) [-0.45, 0, 0.45].forEach((x, i) => Kit.add(g, Kit.box(0.3, 0.42, 0.1, 0.04), [COLORS.red, COLORS.yellow, COLORS.green][i], [x, 1.25, 0.62]));
+    return g;
+}
+async function walk(area, at) {
+    Kit.island(8.4, 3.4, AREAS[area].ground);
+    const goal = building(area);
+    goal.position.set(2.9, 0, -0.3);
+    goal.scale.setScalar(0.95);
+    const stones = Array.from({ length: PER_AREA + 1 }, (_, i) => [-3.7 + i * 1.02, 0, 0.6 + Math.sin(i * 1.7) * 0.35]);
+    stones.forEach(([x, , z], i) => i && Kit.add(world, Kit.tube(0.36, 0.4, 0.14, 22), i <= at ? COLORS.yellow : 0xffffff, [x, 0.05, z]));
+    const hero = Kit.chessman('pawn', COLORS.pink, world);
+    hero.position.set(...stones[at]);
+    hero.position.y = 0.12;
+    Kit.view(8.6, 4.6, [0, 0.9, 0], 0.42);
+    Kit.say(at ? 'Hop!' : ['Open the castle gate!', 'What a big library!', 'Find your way in the garden!', 'Climb the tower!'][area], false);
+    await Kit.wait(500);
+    const [x, , z] = stones[at + 1];
+    Kit.sound('pop');
+    Kit.hop(hero, 0.8, 520);
+    await Kit.to(hero.position, { x, z }, 520, 'both');
+    await Kit.wait(420);
+}
+
+// ---------- Gate: things that belong together ----------
+const PAIRS = [['bee', 'flower'], ['rabbit', 'carrot'], ['cat', 'fish'], ['key', 'lock'], ['dog', 'bone'], ['chick', 'egg'], ['umbrella', 'cloud'], ['pig', 'apple'], ['bear', 'tree']];
+function pairs(rng, hard) {
+    const n = Math.min(5, 3 + Math.floor(hard / 2));
+    const list = rng.shuffle(PAIRS).slice(0, n);
+    const order = rng.shuffle([...Array(n).keys()]);
+    const gap = 1.35;
+    Kit.island(n * gap + 0.7, 4.6, AREAS[0].ground);
+    Kit.view(n * gap + 0.9, 4.7, [0, 0.4, 0], 0.75);
+    Kit.say('Which two belong together?');
+    return new Promise((resolve) => {
+        let chosen = null;
+        let misses = 0;
+        let left = n;
+        let busy = false;
+        const seats = [];
+        function seat(name, pair, side, i) {
+            const g = Kit.group(world, (i - (n - 1) / 2) * gap, 0, side * 1.25);
+            const plate = Kit.add(g, Kit.tube(0.54, 0.58, 0.14, 28), 0xffffff, [0, 0.07, 0]);
+            const t = Kit.toy(name, undefined, g);
+            t.position.y = 0.14;
+            const s = { g, plate, t, pair, side };
+            seats.push(s);
+            Kit.touch(g, { tap: () => tap(s) }, 0.62);
+            Kit.grow(g, 1, i * 60);
+        }
+        async function tap(s) {
+            if (busy) return;
+            Kit.sound('tap');
+            if (!chosen || chosen.side === s.side) {
+                if (chosen) chosen.plate.material = Kit.mat(0xffffff);
+                chosen = chosen === s ? null : s;
+                if (chosen) { s.plate.material = Kit.mat(COLORS.yellow); Kit.hop(s.t, 0.3); }
+                return;
+            }
+            busy = true;
+            const other = chosen;
+            chosen = null;
+            if (other.pair === s.pair) {
+                Kit.sound('good');
+                [s, other].forEach((k) => { Kit.untouch(k.g); k.plate.material = Kit.mat(COLORS.green); });
+                const bridge = Kit.add(world, Kit.tube(0.07, 0.07, s.g.position.distanceTo(other.g.position)), COLORS.green, [(s.g.position.x + other.g.position.x) / 2, 0.06, 0]);
+                bridge.rotation.set(Math.PI / 2, 0, Math.atan2(other.g.position.x - s.g.position.x, s.g.position.z - other.g.position.z) * 1);
+                Kit.hop(s.t, 0.4);
+                await Kit.hop(other.t, 0.4);
+                left -= 1;
+                if (!left) { await Kit.wait(300); resolve(misses); }
+            } else {
+                misses += 1;
+                Kit.sound('oops');
+                Kit.shake(s.t);
+                await Kit.shake(other.t);
+                other.plate.material = Kit.mat(0xffffff);
+            }
+            busy = false;
+        }
+        list.forEach((pair, i) => seat(pair[0], i, -1, i));
+        order.forEach((k, i) => seat(list[k][1], k, 1, i));
+        Kit.debug.solve = async () => { for (let k = 0; k < n; k++) for (const s of seats.filter((q) => q.pair === k)) { while (busy) await Kit.wait(50); await tap(s); } };
+    });
+}
+
+// ---------- Library: remember where things are ----------
+function memory(rng, hard) {
+    const [w, h] = [[2, 2], [3, 2], [4, 2], [4, 2], [4, 3], [4, 3], [4, 4]][Math.floor(hard)];
+    const kinds = Quiz.things(rng, (w * h) / 2, 'toy');
+    const deck = rng.shuffle([...kinds, ...kinds]);
+    Kit.island(w * 1.25 + 0.6, h * 1.25 + 0.6, AREAS[1].ground);
+    Kit.view(w * 1.25 + 0.7, h * 1.15 + 1.1, [0, 0.2, 0], 1);
+    Kit.say('Look and remember!');
+    return new Promise((resolve) => {
+        const cards = deck.map((thing, i) => {
+            const g = Kit.group(world, ((i % w) - (w - 1) / 2) * 1.25, 0.1, (Math.floor(i / w) - (h - 1) / 2) * 1.25);
+            const lid = Kit.group(g);
+            Kit.add(lid, Kit.box(1.1, 0.12, 1.1, 0.05), COLORS.purple);
+            Kit.add(lid, Kit.starGeo(), COLORS.yellow, [0, 0.07, 0], [-Math.PI / 2, 0, 0], [0.7, 0.7, 0.2]);
+            Kit.add(g, Kit.box(1.04, 0.06, 1.04, 0.025), 0xfff6df, [0, -0.02, 0]);
+            const t = Quiz.toyOf(thing);
+            t.scale.setScalar(0.85);
+            g.add(t);
+            const card = { g, lid, t, thing, up: true, done: false };
+            Kit.touch(g, { tap: () => tap(card) });
+            return card;
+        });
+        // An open card slides its lid away and the toy pops up from the box
+        const turn = (card, up) => {
+            card.up = up;
+            Kit.to(card.t.scale, { x: up ? 0.85 : 0.01, y: up ? 0.85 : 0.01, z: up ? 0.85 : 0.01 }, 200);
+            return Kit.to(card.lid.scale, { x: up ? 0.01 : 1, y: up ? 0.01 : 1, z: up ? 0.01 : 1 }, 220);
+        };
+        cards.forEach((c) => c.lid.scale.setScalar(0.01));
+        const seen = new Set();
+        let open = [];
+        let misses = 0;
+        let busy = true;
+        Kit.wait(1400 + deck.length * 260).then(async () => {
+            await Promise.all(cards.map((c) => turn(c, false)));
+            Kit.say('Find the pairs!');
+            busy = false;
+        });
+        async function tap(card) {
+            if (busy || card.up || card.done) return;
+            Kit.sound('pop');
+            open.push(card);
+            busy = true;
+            await turn(card, true);
+            busy = false;
+            if (open.length < 2) return;
+            busy = true;
+            const [a, b] = open;
+            open = [];
+            if (a.thing === b.thing) {
+                a.done = b.done = true;
+                Kit.sound('good');
+                Kit.hop(a.t, 0.4);
+                await Kit.hop(b.t, 0.4);
+                if (cards.every((c) => c.done)) { resolve(Math.max(0, Math.ceil((misses - deck.length / 4) / 2))); return; }
+            } else {
+                // Only a card that was already turned over counts as forgotten
+                if (seen.has(b)) misses += 1;
+                await Kit.wait(650);
+                turn(a, false);
+                await turn(b, false);
+            }
+            seen.add(a);
+            seen.add(b);
+            busy = false;
+        }
+        Kit.debug.solve = async () => {
+            while (busy) await Kit.wait(100);
+            for (const thing of kinds) for (const c of cards.filter((k) => k.thing === thing)) { while (busy) await Kit.wait(50); await tap(c); }
+        };
+    });
+}
+
+// ---------- Garden: fetch the key, then reach the gate ----------
+async function garden(rng, hard) {
+    const size = 4 + Math.floor(hard / 2);
+    const wide = window.innerWidth > window.innerHeight;
+    const lock = Kit.group();
+    Kit.add(lock, Kit.box(0.9, 1, 0.3, 0.1), 0x9a5b2e, [0, 0.5, 0]);
+    Kit.toy('lock', undefined, lock).position.set(0, 0.2, 0.15);
+    lock.children[1].scale.setScalar(0.7);
+    Kit.say('Get the key, then open the gate!');
+    const { misses } = await Kit.maze({ w: size + (wide ? 2 : 0), h: size + (wide ? 0 : 1), seed: rng.int(1e6), extra: 2, hero: Kit.chessman('pawn', COLORS.pink), goal: lock, key: true });
+    return misses;
+}
+
+// ---------- Tower: move the crowns, one at a time, never a big one on a small one ----------
+function hanoi(from, goal) {
+    const n = from.length;
+    const back = new Map([[String(from), null]]);
+    const queue = [from];
+    while (queue.length) {
+        const s = queue.shift();
+        if (s.every((p) => p === goal)) {
+            const path = [];
+            for (let k = String(s); back.get(k); k = back.get(k).before) path.unshift(back.get(k).move);
+            return path;
+        }
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+            const top = s.indexOf(a);
+            const land = s.indexOf(b);
+            if (a === b || top < 0 || (land >= 0 && land < top)) continue;
+            const next = [...s];
+            next[top] = b;
+            if (!back.has(String(next))) { back.set(String(next), { before: String(s), move: [a, b] }); queue.push(next); }
+        }
+    }
+    return null;
+}
+function tower(rng, hard) {
+    // rings[i] is the post of ring i; ring 0 is the smallest
+    const n = [2, 2, 3, 3, 3, 4, 4][Math.floor(hard)];
+    const wanted = [2, 3, 3, 5, 7, 7, 11][Math.floor(hard)];
+    let rings;
+    do rings = Array.from({ length: n }, () => rng.int(3)); while (hanoi(rings, 2).length !== wanted);
+    const par = wanted;
+    Kit.island(7.4, 3, AREAS[3].ground);
+    Kit.view(7.4, 4.4, [0, 0.9, 0], 0.45);
+    Kit.say('Move all the rings to the flag! Small ones go on top.');
+    const X = [-2.3, 0, 2.3];
+    X.forEach((x, i) => {
+        Kit.add(world, Kit.tube(1.05, 1.1, 0.16, 32), i === 2 ? COLORS.yellow : 0xffffff, [x, 0.08, 0]);
+        Kit.add(world, Kit.tube(0.09, 0.09, n * 0.42 + 0.5), 0x9a5b2e, [x, n * 0.21 + 0.3, 0]);
+    });
+    Kit.add(world, Kit.box(0.5, 0.3, 0.05, 0.02), COLORS.red, [X[2] + 0.28, n * 0.42 + 0.42, 0]);
+    const toys = rings.map((_, i) => {
+        const g = Kit.group(world);
+        const r = 0.42 + (i + (4 - n) * 0.5) * 0.15;
+        Kit.add(g, Kit.ring(r, 0.2), [COLORS.pink, COLORS.blue, COLORS.green, COLORS.purple][i], [0, 0.2, 0], [Math.PI / 2, 0, 0]);
+        if (i === 0) Kit.face(g, 0, 0.24, r + 0.17, 0.6);
+        return g;
+    });
+    const height = (i, state) => 0.16 + state.filter((p, k) => k > i && p === state[i]).length * 0.4;
+    toys.forEach((g, i) => g.position.set(X[rings[i]], height(i, rings), 0));
+    return new Promise((resolve) => {
+        let lifted = -1;
+        let moves = 0;
+        let busy = false;
+        const flag = n * 0.42 + 1;
+        async function tap(post) {
+            if (busy) return;
+            busy = true;
+            if (lifted < 0) {
+                const top = rings.indexOf(post);
+                if (top >= 0) { lifted = top; Kit.sound('pop'); await Kit.to(toys[top].position, { y: flag }, 200); }
+            } else {
+                const under = rings.findIndex((p, i) => p === post && i !== lifted);
+                if (under >= 0 && under < lifted) {
+                    Kit.sound('oops');
+                    await Kit.shake(toys[lifted]);
+                } else {
+                    if (rings[lifted] !== post) moves += 1;
+                    rings[lifted] = post;
+                    await Kit.to(toys[lifted].position, { x: X[post] }, 260, 'both');
+                    Kit.sound('place');
+                    await Kit.to(toys[lifted].position, { y: height(lifted, rings) }, 200);
+                    lifted = -1;
+                    if (rings.every((p) => p === 2)) { toys.forEach((t) => Kit.hop(t, 0.3)); await Kit.wait(500); resolve(Math.ceil(Math.max(0, moves - par) / 3)); return; }
+                }
+            }
+            busy = false;
+        }
+        X.forEach((x, i) => {
+            const zone = Kit.group(world, x, 0, 0);
+            const wall = Kit.add(zone, Kit.box(2.2, 3.6, 1.6, 0.05), new Kit.T.MeshBasicMaterial({ visible: false }), [0, 1.6, 0]);
+            wall.castShadow = false;
+            Kit.touch(zone, { tap: () => tap(i) });
+        });
+        const step = async () => { const move = hanoi(rings, 2)[0]; if (!move || busy) return; if (lifted >= 0) await tap(rings[lifted]); await tap(move[0]); await tap(move[1]); };
+        Kit.setTray(Kit.tools([['💡', 'Hint', () => { moves += 1; step(); }]]));
+        Kit.debug.solve = async () => { while (!rings.every((p) => p === 2)) await step(); };
+    });
+}
+
+Kit.start({
+    title: 'Castle', gesture: 'tap', sky: ['#a78bfa', '#ffe3ee'], story: true,
+    groups: AREAS.map((a) => ({ ...a, count: PER_AREA })),
+    start
+});
+</script>
+</body>
+</html>

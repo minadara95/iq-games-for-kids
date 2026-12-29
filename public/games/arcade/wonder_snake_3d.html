@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Wonder Snake 3D</title>
+  <script src="/assets/vendor/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+      background: #38bdf8;
+      color: #0f172a;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.92);
+      border: 3px solid #0f172a;
+      box-shadow: 0 8px 0 #0f172a;
+      border-radius: 24px;
+    }
+
+    .hud-pill {
+      background: rgba(255, 255, 255, 0.92);
+      border: 2.5px solid #0f172a;
+      box-shadow: 0 4px 0 #0f172a;
+      border-radius: 16px;
+    }
+
+    .btn-toy {
+      border: 3px solid #0f172a;
+      box-shadow: 0 4px 0 #0f172a;
+      border-radius: 16px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      cursor: pointer;
+    }
+
+    .btn-toy:hover {
+      filter: brightness(1.04);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 #0f172a;
+    }
+
+    .btn-toy:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #0f172a;
+    }
+
+    .dpad-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      border: 3px solid #0f172a;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 4px 0 #0f172a;
+      font-size: 1.4rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .dpad-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #0f172a;
+      background: #fde047;
+    }
+
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+  </style>
+  <!-- After the styles above, the same order the Tailwind CDN used -->
+  <link rel="stylesheet" href="/assets/vendor/tailwind.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top HUD (left & right corners leave top-center free for HOME button) -->
+  <div id="hud" class="fixed top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none hidden">
+    <!-- Left HUD: Level & Objectives -->
+    <div class="flex flex-col gap-2 pointer-events-auto">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="hud-levels-btn" class="hud-pill btn-toy px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1.5 bg-amber-300">
+          <span>🗺️</span>
+          <span id="hud-level-text">LVL 1</span>
+        </button>
+        <div class="hud-pill px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-2.5 bg-white">
+          <span id="hud-fruits" class="flex items-center gap-1">🍎 0/6</span>
+          <span id="hud-stars-goal" class="flex items-center gap-1 hidden">⭐ 0/1</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="hud-pill px-3 py-1 text-xs sm:text-sm font-bold flex items-center gap-2">
+          <span id="hud-hearts">❤️❤️❤️</span>
+          <span id="hud-timer" class="hud-extra">⏱️ 0s</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right HUD: Controls -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="cam-btn" class="hud-pill btn-toy px-3 py-1.5 text-xs sm:text-sm font-bold bg-sky-300" title="Switch Camera">
+        📷 <span id="cam-label">Iso</span>
+      </button>
+      <button id="pause-btn" class="hud-pill btn-toy px-3 py-1.5 text-sm font-bold bg-white" aria-label="Pause">
+        ⏸️
+      </button>
+      <button id="sound-btn" class="hud-pill btn-toy px-3 py-1.5 text-sm font-bold bg-white" aria-label="Toggle Sound">
+        🔊
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast-wrap" class="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+    <div id="toast" class="hud-pill bg-amber-300 px-5 py-2 text-sm sm:text-lg font-bold opacity-0 -translate-y-3 whitespace-nowrap">
+      Awesome!
+    </div>
+  </div>
+
+  <!-- On-screen D-Pad (great for iPad/touch, hidden on menu) -->
+  <div id="touch-dpad" class="fixed right-4 bottom-4 z-20 hidden flex-col items-center gap-1.5">
+    <button class="dpad-btn" data-dir="up" aria-label="Up">⬆️</button>
+    <div class="flex gap-1.5">
+      <button class="dpad-btn" data-dir="left" aria-label="Left">⬅️</button>
+      <button class="dpad-btn" data-dir="down" aria-label="Down">⬇️</button>
+      <button class="dpad-btn" data-dir="right" aria-label="Right">➡️</button>
+    </div>
+  </div>
+
+  <!-- Start / Title Screen -->
+  <div id="start-overlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/20">
+    <div class="iq-start">
+      <div class="iq-art"></div>
+      <h1>Snake</h1>
+      <div class="iq-best" hidden></div>
+      <div class="iq-how" data-gesture="swipe" data-keys="arrows"></div>
+      <div class="iq-actions">
+        <button id="play-btn" type="button" class="iq-play" data-icon="play" aria-label="Play"></button>
+        <button id="open-levels-btn" type="button" class="iq-round" aria-label="Levels">🗺️</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Select Modal -->
+  <div id="levels-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 pt-16 bg-slate-900/35">
+    <div class="glass-card w-full max-w-2xl p-5 sm:p-6 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-bold">🗺️ Select Level</h2>
+          <p class="text-slate-600 text-sm">Clear a level to unlock the next 3D world!</p>
+        </div>
+        <button id="close-levels-btn" class="btn-toy bg-rose-300 px-3.5 py-2 font-bold text-sm">
+          ✕ Close
+        </button>
+      </div>
+      <div id="levels-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pause-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 pt-16 bg-slate-900/35">
+    <div class="glass-card w-full max-w-sm p-6 text-center">
+      <div class="text-5xl mb-2">⏸️</div>
+      <h2 class="text-3xl font-bold mb-4">Paused</h2>
+      <div class="flex flex-col gap-2.5">
+        <button id="resume-btn" class="btn-toy bg-emerald-400 font-bold text-lg py-3">▶️ Resume</button>
+        <button id="pause-restart-btn" class="btn-toy bg-amber-300 font-bold text-lg py-3">🔄 Restart Level</button>
+        <button id="pause-levels-btn" class="btn-toy bg-sky-300 font-bold text-lg py-3">🗺️ Level Select</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Complete Modal -->
+  <div id="victory-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 pt-16 bg-slate-900/35">
+    <div class="glass-card w-full max-w-md p-6 text-center">
+      <div id="victory-stars" class="text-5xl mb-2 tracking-widest">⭐⭐⭐</div>
+      <h2 id="victory-title" class="text-3xl font-bold mb-1">Level Clear!</h2>
+      <p id="victory-subtitle" class="text-slate-600 text-sm sm:text-base mb-4">You reached the Rainbow Portal!</p>
+      <div class="bg-slate-100 border-2 border-slate-900 rounded-2xl p-3 mb-5 grid grid-cols-3 gap-2 text-sm font-bold">
+        <div>
+          <div class="text-xs text-slate-500">TIME</div>
+          <div id="victory-time">0s</div>
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">PAR</div>
+          <div id="victory-par">30s</div>
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">HEARTS</div>
+          <div id="victory-hearts">3/3</div>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <button id="victory-replay-btn" class="btn-toy flex-1 bg-sky-300 font-bold text-lg py-3">🔄 Replay</button>
+        <button id="victory-next-btn" class="btn-toy flex-1 bg-emerald-400 font-bold text-lg py-3">➡️ Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Out of Hearts Modal -->
+  <div id="gameover-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 pt-16 bg-slate-900/40">
+    <div class="glass-card w-full max-w-sm p-6 text-center">
+      <div class="text-6xl mb-2">💫🐍</div>
+      <h2 class="text-3xl font-bold text-rose-600 mb-1">Ouch! Try Again!</h2>
+      <p class="text-slate-600 text-sm sm:text-base mb-5">You ran out of hearts. Watch out for walls, obstacles, and your tail!</p>
+      <div class="flex gap-3">
+        <button id="retry-btn" class="btn-toy flex-1 bg-emerald-400 font-bold text-lg py-3">🔄 Retry</button>
+        <button id="gameover-levels-btn" class="btn-toy flex-1 bg-sky-300 font-bold text-lg py-3">🗺️ Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. WEB AUDIO API (Kid-friendly synthesized SFX, no external audio files)
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) ctx = new AC();
+        }
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function tone(freqStart, freqEnd, duration, type = 'sine', vol = 0.16, delay = 0) {
+        if (!enabled) return;
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        isEnabled: () => enabled,
+        toggle: () => {
+          enabled = !enabled;
+          if (enabled) tone(523, 659, 0.12, 'triangle', 0.14);
+          return enabled;
+        },
+        turn: () => tone(240, 310, 0.05, 'sine', 0.05),
+        eat: () => {
+          tone(520, 780, 0.09, 'triangle', 0.15);
+          tone(780, 1040, 0.12, 'sine', 0.12, 0.05);
+        },
+        star: () => {
+          [660, 880, 1175].forEach((f, i) => tone(f, f * 1.06, 0.16, 'triangle', 0.15, i * 0.06));
+        },
+        portalOpen: () => {
+          [440, 554, 659, 880, 1108].forEach((f, i) => tone(f, f, 0.22, 'sine', 0.14, i * 0.07));
+        },
+        bonk: () => {
+          tone(190, 90, 0.22, 'sawtooth', 0.13);
+          tone(140, 75, 0.2, 'triangle', 0.12, 0.05);
+        },
+        victory: () => {
+          const notes = [523, 659, 784, 1047, 784, 1047];
+          notes.forEach((f, i) => tone(f, f, i === 5 ? 0.45 : 0.14, 'triangle', 0.17, i * 0.1));
+        },
+        gameOver: () => {
+          [392, 349, 311, 261].forEach((f, i) => tone(f, f * 0.92, 0.2, 'triangle', 0.15, i * 0.12));
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. LEVEL CONFIGURATIONS (6 handcrafted 3D worlds with complete goals)
+    // =========================================================================
+    const STORAGE_KEY = 'wonder_snake_3d_progress_v1';
+
+    const LEVELS = [
+      {
+        id: 1,
+        name: 'Sunny Meadow',
+        emoji: '🌳',
+        grid: 11,
+        fruitsGoal: 6,
+        starsGoal: 0,
+        stepMs: 220,
+        parTime: 30,
+        theme: {
+          sky: 0x7dd3fc, fog: 0x93c5fd,
+          tileA: 0x86efac, tileB: 0x4ade80,
+          border: 0x92400e, outer: 0x22c55e,
+          obstacle: 0x64748b, propType: 'park'
+        },
+        obstacles: []
+      },
+      {
+        id: 2,
+        name: 'Berry Orchard',
+        emoji: '🍓',
+        grid: 12,
+        fruitsGoal: 8,
+        starsGoal: 1,
+        stepMs: 205,
+        parTime: 42,
+        theme: {
+          sky: 0xa5f3fc, fog: 0xbae6fd,
+          tileA: 0xbef264, tileB: 0x84cc16,
+          border: 0x78350f, outer: 0x65a30d,
+          obstacle: 0x94a3b8, propType: 'park'
+        },
+        obstacles: [
+          [2, 2], [9, 2], [2, 9], [9, 9]
+        ]
+      },
+      {
+        id: 3,
+        name: 'Golden Oasis',
+        emoji: '🌵',
+        grid: 13,
+        fruitsGoal: 10,
+        starsGoal: 1,
+        stepMs: 190,
+        parTime: 52,
+        theme: {
+          sky: 0xfde68a, fog: 0xfef3c7,
+          tileA: 0xfcd34d, tileB: 0xfbbf24,
+          border: 0xb45309, outer: 0xd97706,
+          obstacle: 0xa16207, propType: 'desert'
+        },
+        obstacles: [
+          [4, 3], [8, 3],
+          [6, 6],
+          [4, 9], [8, 9]
+        ]
+      },
+      {
+        id: 4,
+        name: 'Coral Garden',
+        emoji: '🪸',
+        grid: 14,
+        fruitsGoal: 12,
+        starsGoal: 2,
+        stepMs: 178,
+        parTime: 65,
+        theme: {
+          sky: 0x67e8f9, fog: 0x22d3ee,
+          tileA: 0x5eead4, tileB: 0x2dd4bf,
+          border: 0x0f766e, outer: 0x0e7490,
+          obstacle: 0xf43f5e, propType: 'coral'
+        },
+        obstacles: [
+          [4, 4], [5, 4], [8, 4], [9, 4],
+          [4, 9], [5, 9], [8, 9], [9, 9]
+        ]
+      },
+      {
+        id: 5,
+        name: 'Frosty Citadel',
+        emoji: '❄️',
+        grid: 15,
+        fruitsGoal: 14,
+        starsGoal: 2,
+        stepMs: 165,
+        parTime: 78,
+        theme: {
+          sky: 0xe0f2fe, fog: 0xbae6fd,
+          tileA: 0xf8fafc, tileB: 0xdbeafe,
+          border: 0x3b82f6, outer: 0x93c5fd,
+          obstacle: 0x38bdf8, propType: 'snow'
+        },
+        obstacles: [
+          [3, 3], [3, 4], [4, 3],
+          [11, 3], [10, 3], [11, 4],
+          [3, 11], [3, 10], [4, 11],
+          [11, 11], [10, 11], [11, 10],
+          [7, 7]
+        ]
+      },
+      {
+        id: 6,
+        name: 'Starlight Crown',
+        emoji: '👑',
+        grid: 16,
+        fruitsGoal: 16,
+        starsGoal: 3,
+        stepMs: 154,
+        parTime: 92,
+        theme: {
+          sky: 0xc4b5fd, fog: 0xa78bfa,
+          tileA: 0xfde68a, tileB: 0xe9d5ff,
+          border: 0x5b21b6, outer: 0x7c3aed,
+          obstacle: 0xf59e0b, propType: 'crown'
+        },
+        obstacles: [
+          [3, 3], [4, 3], [11, 3], [12, 3],
+          [7, 5], [8, 5],
+          [5, 7], [10, 7], [5, 8], [10, 8],
+          [7, 10], [8, 10],
+          [3, 12], [4, 12], [11, 12], [12, 12]
+        ]
+      }
+    ];
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            unlocked: Math.max(1, Math.min(LEVELS.length, Number(parsed.unlocked) || 1)),
+            stars: parsed.stars && typeof parsed.stars === 'object' ? parsed.stars : {}
+          };
+        }
+      } catch (_) {}
+      return { unlocked: 1, stars: {} };
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      } catch (_) {}
+    }
+
+    let progress = loadProgress();
+
+    function reportStars() {
+      window.IQ?.progress(Object.values(progress.stars).reduce((sum, n) => sum + n, 0), LEVELS.length * 3);
+    }
+    reportStars();
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.Fog(0x93c5fd, 28, 70);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 150);
+    camera.position.set(0, 14, 14);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3f6212, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+    dirLight.position.set(12, 22, 14);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 60;
+    const sBound = 16;
+    dirLight.shadow.camera.left = -sBound;
+    dirLight.shadow.camera.right = sBound;
+    dirLight.shadow.camera.top = sBound;
+    dirLight.shadow.camera.bottom = -sBound;
+    scene.add(dirLight);
+
+    const worldGroup = new THREE.Group();
+    const snakeGroup = new THREE.Group();
+    const itemsGroup = new THREE.Group();
+    const fxGroup = new THREE.Group();
+    scene.add(worldGroup, snakeGroup, itemsGroup, fxGroup);
+
+    // =========================================================================
+    // 4. GAME STATE
+    // =========================================================================
+    let gameState = 'menu'; // menu | playing | paused | victory | gameover
+    let currentLevelIndex = 0;
+    let currentLevel = LEVELS[0];
+    let camMode = 0; // 0: Iso, 1: Top, 2: Chase
+    const CAM_MODES = ['Iso', 'Top', 'Chase'];
+
+    let snake = []; // array of { x, z } grid coords, index 0 = head
+    let prevSnake = []; // previous step coords for smooth interpolation
+    let snakeMeshes = [];
+    let headEyeGroup = null;
+    let tongueMesh = null;
+
+    let dir = { x: 1, z: 0 };
+    let dirQueue = [];
+    let stepAccum = 0;
+    let invulnTimer = 0;
+
+    let obstacleSet = new Set();
+    let fruitsCollected = 0;
+    let starsCollected = 0;
+    let hearts = 3;
+    let elapsedTime = 0;
+
+    let activeItems = []; // { type: 'fruit' | 'star', x, z, mesh, color }
+    let portalObj = null; // { x, z, mesh, ring }
+
+    let particles = [];
+    let confetti = [];
+    let toastTimer = null;
+
+    // Helpers to convert grid coords <-> world coords
+    function gridToWorld(gx, gz, grid) {
+      const half = (grid - 1) / 2;
+      return { x: gx - half, z: gz - half };
+    }
+
+    function keyOf(x, z) {
+      return `${x},${z}`;
+    }
+
+    function showToast(msg, bgClass = 'bg-amber-300') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `hud-pill ${bgClass} px-5 py-2 text-sm sm:text-lg font-bold opacity-100 translate-y-0 whitespace-nowrap`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-3');
+      }, 1800);
+    }
+
+    // =========================================================================
+    // 5. 3D BUILDERS (World, Props, Snake, Fruits, Stars, Portal, FX)
+    // =========================================================================
+    function buildArena(level) {
+      worldGroup.clear();
+      obstacleSet.clear();
+
+      const t = level.theme;
+      scene.background = new THREE.Color(t.sky);
+      scene.fog = new THREE.Fog(t.fog, 30, 78);
+
+      const g = level.grid;
+
+      // Outer ground plane
+      const outerGeo = new THREE.PlaneGeometry(140, 140);
+      const outerMat = new THREE.MeshStandardMaterial({ color: t.outer, roughness: 0.9 });
+      const outerMesh = new THREE.Mesh(outerGeo, outerMat);
+      outerMesh.rotation.x = -Math.PI / 2;
+      outerMesh.position.y = -0.35;
+      outerMesh.receiveShadow = true;
+      worldGroup.add(outerMesh);
+
+      // Checkerboard arena tiles
+      const tileGeo = new THREE.BoxGeometry(0.98, 0.3, 0.98);
+      const matA = new THREE.MeshStandardMaterial({ color: t.tileA, roughness: 0.72 });
+      const matB = new THREE.MeshStandardMaterial({ color: t.tileB, roughness: 0.72 });
+
+      for (let x = 0; x < g; x++) {
+        for (let z = 0; z < g; z++) {
+          const wp = gridToWorld(x, z, g);
+          const tile = new THREE.Mesh(tileGeo, (x + z) % 2 === 0 ? matA : matB);
+          tile.position.set(wp.x, -0.15, wp.z);
+          tile.receiveShadow = true;
+          worldGroup.add(tile);
+        }
+      }
+
+      // Arena border walls
+      const borderMat = new THREE.MeshStandardMaterial({ color: t.border, roughness: 0.6 });
+      const wallThick = 0.7;
+      const wallHeight = 0.75;
+      const span = g + wallThick * 2;
+
+      const nsGeo = new THREE.BoxGeometry(span, wallHeight, wallThick);
+      const ewGeo = new THREE.BoxGeometry(wallThick, wallHeight, g);
+
+      const north = new THREE.Mesh(nsGeo, borderMat);
+      north.position.set(0, wallHeight / 2 - 0.1, -(g / 2 + wallThick / 2));
+      north.castShadow = true; north.receiveShadow = true;
+
+      const south = new THREE.Mesh(nsGeo, borderMat);
+      south.position.set(0, wallHeight / 2 - 0.1, g / 2 + wallThick / 2);
+      south.castShadow = true; south.receiveShadow = true;
+
+      const west = new THREE.Mesh(ewGeo, borderMat);
+      west.position.set(-(g / 2 + wallThick / 2), wallHeight / 2 - 0.1, 0);
+      west.castShadow = true; west.receiveShadow = true;
+
+      const east = new THREE.Mesh(ewGeo, borderMat);
+      east.position.set(g / 2 + wallThick / 2, wallHeight / 2 - 0.1, 0);
+      east.castShadow = true; east.receiveShadow = true;
+
+      worldGroup.add(north, south, west, east);
+
+      // Level obstacles
+      const obsMat = new THREE.MeshStandardMaterial({ color: t.obstacle, roughness: 0.45, metalness: 0.08 });
+      const obsCapMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+      const obsGeo = new THREE.BoxGeometry(0.86, 0.85, 0.86);
+
+      for (const [ox, oz] of level.obstacles) {
+        obstacleSet.add(keyOf(ox, oz));
+        const wp = gridToWorld(ox, oz, g);
+        const obs = new THREE.Mesh(obsGeo, obsMat);
+        obs.position.set(wp.x, 0.42, wp.z);
+        obs.castShadow = true;
+        obs.receiveShadow = true;
+        worldGroup.add(obs);
+
+        if (t.propType === 'snow' || t.propType === 'crown') {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.9), obsCapMat);
+          cap.position.set(wp.x, 0.88, wp.z);
+          worldGroup.add(cap);
+        }
+      }
+
+      // Decorative diorama props outside the arena
+      const propRadius = g / 2 + 3.2;
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2 + (i % 2) * 0.12;
+        const dist = propRadius + (i % 3) * 1.8;
+        const px = Math.cos(angle) * dist;
+        const pz = Math.sin(angle) * dist;
+        const prop = createOutsideProp(t.propType);
+        prop.position.set(px, -0.35, pz);
+        prop.rotation.y = angle;
+        const sc = 0.85 + (i % 3) * 0.28;
+        prop.scale.setScalar(sc);
+        worldGroup.add(prop);
+      }
+    }
+
+    function createOutsideProp(type) {
+      const group = new THREE.Group();
+      if (type === 'park') {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.3, 1.3, 7),
+          new THREE.MeshStandardMaterial({ color: 0x78350f })
+        );
+        trunk.position.y = 0.65;
+        trunk.castShadow = true;
+        const crown = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.95, 0),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 })
+        );
+        crown.position.y = 1.9;
+        crown.castShadow = true;
+        group.add(trunk, crown);
+      } else if (type === 'desert') {
+        const cactus = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.25, 0.28, 2.0, 8),
+          new THREE.MeshStandardMaterial({ color: 0x16a34a })
+        );
+        cactus.position.y = 1.0;
+        cactus.castShadow = true;
+        const arm = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.8, 7),
+          new THREE.MeshStandardMaterial({ color: 0x16a34a })
+        );
+        arm.position.set(0.36, 1.15, 0);
+        arm.rotation.z = Math.PI / 3;
+        group.add(cactus, arm);
+      } else if (type === 'coral') {
+        const coral = new THREE.Mesh(
+          new THREE.ConeGeometry(0.55, 2.1, 6),
+          new THREE.MeshStandardMaterial({ color: Math.random() > 0.5 ? 0xfb7185 : 0xa78bfa })
+        );
+        coral.position.y = 1.05;
+        coral.castShadow = true;
+        group.add(coral);
+      } else if (type === 'snow') {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.24, 0.8, 6),
+          new THREE.MeshStandardMaterial({ color: 0x78350f })
+        );
+        trunk.position.y = 0.4;
+        const c1 = new THREE.Mesh(
+          new THREE.ConeGeometry(1.0, 1.8, 6),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+        );
+        c1.position.y = 1.4;
+        const c2 = new THREE.Mesh(
+          new THREE.ConeGeometry(0.65, 1.1, 6),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        );
+        c2.position.y = 2.05;
+        group.add(trunk, c1, c2);
+      } else {
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.75, 0),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x92400e, emissiveIntensity: 0.35 })
+        );
+        crystal.position.y = 1.2;
+        crystal.castShadow = true;
+        group.add(crystal);
+      }
+      return group;
+    }
+
+    function createHeadMesh() {
+      const group = new THREE.Group();
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.86, 0.78, 0.88),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35 })
+      );
+      head.castShadow = true;
+      group.add(head);
+
+      headEyeGroup = new THREE.Group();
+      const eyeWhiteGeo = new THREE.SphereGeometry(0.15, 10, 10);
+      const pupilGeo = new THREE.SphereGeometry(0.08, 8, 8);
+      const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      [-0.22, 0.22].forEach((ex) => {
+        const ew = new THREE.Mesh(eyeWhiteGeo, whiteMat);
+        ew.position.set(ex, 0.24, 0.34);
+        const p = new THREE.Mesh(pupilGeo, pupilMat);
+        p.position.set(ex, 0.25, 0.45);
+        headEyeGroup.add(ew, p);
+      });
+      group.add(headEyeGroup);
+
+      // Cute rosy cheeks
+      const cheekMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+      [-0.3, 0.3].forEach((cx) => {
+        const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.1), cheekMat);
+        cheek.position.set(cx, -0.02, 0.43);
+        group.add(cheek);
+      });
+
+      // Little flicking tongue
+      tongueMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.04, 0.32),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      tongueMesh.position.set(0, -0.1, 0.56);
+      group.add(tongueMesh);
+
+      return group;
+    }
+
+    function createBodySegment(index) {
+      const hueShift = (index * 0.025) % 0.18;
+      const color = new THREE.Color().setHSL(0.41 + hueShift, 0.78, 0.48);
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.4, 14, 12),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.4 })
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function rebuildSnakeMeshes() {
+      snakeGroup.clear();
+      snakeMeshes = snake.map((_, idx) => {
+        const m = idx === 0 ? createHeadMesh() : createBodySegment(idx);
+        snakeGroup.add(m);
+        return m;
+      });
+      updateSnakeVisuals(1);
+    }
+
+    function createFruitMesh(isBerry) {
+      const group = new THREE.Group();
+      const bodyColor = isBerry ? 0x6366f1 : 0xef4444;
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 14, 12),
+        new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.3, metalness: 0.05 })
+      );
+      body.position.y = 0.36;
+      body.castShadow = true;
+
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.04, 0.2, 6),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      stem.position.y = 0.72;
+
+      const leaf = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.06, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e })
+      );
+      leaf.position.set(0.11, 0.74, 0);
+      leaf.rotation.z = 0.35;
+
+      group.add(body, stem, leaf);
+      return group;
+    }
+
+    function createStarMesh() {
+      const group = new THREE.Group();
+      const starMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.45,
+        roughness: 0.2,
+        metalness: 0.3
+      });
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), starMat);
+      star.position.y = 0.48;
+      star.scale.set(1, 1.15, 0.65);
+      star.castShadow = true;
+
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.05, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      halo.position.y = 0.48;
+      halo.rotation.x = Math.PI / 2;
+
+      group.add(star, halo);
+      return group;
+    }
+
+    function createPortalMesh() {
+      const group = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.5, 0.11, 12, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0xa855f7,
+          emissive: 0x6366f1,
+          emissiveIntensity: 0.7,
+          roughness: 0.2
+        })
+      );
+      ring.position.y = 0.62;
+
+      const inner = new THREE.Mesh(
+        new THREE.CircleGeometry(0.42, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+      );
+      inner.position.y = 0.62;
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.48, 0.55, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.3 })
+      );
+      base.position.y = 0.06;
+
+      group.add(base, ring, inner);
+      return { group, ring };
+    }
+
+    function spawnParticles(wx, wy, wz, color, count = 12) {
+      if (window.IQ?.calm) return;
+      const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+      const mat = new THREE.MeshBasicMaterial({ color });
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(wx, wy, wz);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.8 + Math.random() * 3.5;
+        particles.push({
+          mesh,
+          vx: Math.cos(angle) * speed,
+          vy: 2.5 + Math.random() * 3.5,
+          vz: Math.sin(angle) * speed,
+          life: 0.5 + Math.random() * 0.25
+        });
+        fxGroup.add(mesh);
+      }
+    }
+
+    function spawnConfetti() {
+      if (window.IQ?.calm) return;
+      const colors = [0xef4444, 0xfacc15, 0x22c55e, 0x38bdf8, 0xa855f7, 0xf472b6];
+      const geo = new THREE.BoxGeometry(0.22, 0.06, 0.34);
+      for (let i = 0; i < 60; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length] });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set((Math.random() - 0.5) * 14, 6 + Math.random() * 5, (Math.random() - 0.5) * 14);
+        confetti.push({
+          mesh,
+          vy: 1.5 + Math.random() * 2.2,
+          rx: Math.random() * 5,
+          ry: Math.random() * 5
+        });
+        fxGroup.add(mesh);
+      }
+    }
+
+    // =========================================================================
+    // 6. SPAWNING & LEVEL LOGIC
+    // =========================================================================
+    function findEmptyCell() {
+      const g = currentLevel.grid;
+      const occupied = new Set(obstacleSet);
+      for (const s of snake) occupied.add(keyOf(s.x, s.z));
+      for (const item of activeItems) occupied.add(keyOf(item.x, item.z));
+      if (portalObj) occupied.add(keyOf(portalObj.x, portalObj.z));
+
+      const free = [];
+      for (let x = 0; x < g; x++) {
+        for (let z = 0; z < g; z++) {
+          if (!occupied.has(keyOf(x, z))) free.push({ x, z });
+        }
+      }
+      if (free.length === 0) return null;
+      return free[Math.floor(Math.random() * free.length)];
+    }
+
+    function spawnItem(type) {
+      const cell = findEmptyCell();
+      if (!cell) return;
+      const isBerry = type === 'fruit' && Math.random() > 0.55;
+      const mesh = type === 'star' ? createStarMesh() : createFruitMesh(isBerry);
+      const wp = gridToWorld(cell.x, cell.z, currentLevel.grid);
+      mesh.position.set(wp.x, 0, wp.z);
+      itemsGroup.add(mesh);
+      activeItems.push({
+        type,
+        x: cell.x,
+        z: cell.z,
+        mesh,
+        color: type === 'star' ? 0xfacc15 : isBerry ? 0x6366f1 : 0xef4444
+      });
+    }
+
+    function spawnPortal() {
+      if (portalObj) return;
+      const cell = findEmptyCell();
+      if (!cell) return;
+      const { group, ring } = createPortalMesh();
+      const wp = gridToWorld(cell.x, cell.z, currentLevel.grid);
+      group.position.set(wp.x, 0, wp.z);
+      itemsGroup.add(group);
+      portalObj = { x: cell.x, z: cell.z, mesh: group, ring };
+      SoundFX.portalOpen();
+      showToast('🌀 Rainbow Portal open! Head inside!', 'bg-purple-300');
+    }
+
+    function resetSnakeToSafeStart(keepLength = false) {
+      const startLen = keepLength ? Math.max(3, Math.min(snake.length, 4)) : 3;
+      const cy = Math.floor(currentLevel.grid / 2);
+      // Find a safe horizontal row for starting
+      let startRow = cy;
+      if (obstacleSet.has(keyOf(2, startRow)) || obstacleSet.has(keyOf(3, startRow)) || obstacleSet.has(keyOf(4, startRow))) {
+        startRow = 1;
+      }
+      snake = [];
+      for (let i = 0; i < startLen; i++) {
+        snake.push({ x: Math.max(0, 3 - i), z: startRow });
+      }
+      prevSnake = snake.map((s) => ({ ...s }));
+      dir = { x: 1, z: 0 };
+      dirQueue = [];
+      stepAccum = 0;
+      rebuildSnakeMeshes();
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-level-text').textContent = `LVL ${currentLevel.id} • ${currentLevel.name}`;
+      document.getElementById('hud-fruits').textContent = `🍎 ${fruitsCollected}/${currentLevel.fruitsGoal}`;
+      const starGoalEl = document.getElementById('hud-stars-goal');
+      if (currentLevel.starsGoal > 0) {
+        starGoalEl.classList.remove('hidden');
+        starGoalEl.textContent = `⭐ ${starsCollected}/${currentLevel.starsGoal}`;
+      } else {
+        starGoalEl.classList.add('hidden');
+      }
+      document.getElementById('hud-hearts').textContent = '❤️'.repeat(Math.max(0, hearts)) + '🤍'.repeat(Math.max(0, 3 - hearts));
+      document.getElementById('hud-timer').textContent = `⏱️ ${Math.floor(elapsedTime)}s`;
+    }
+
+    function hideAllOverlays() {
+      ['start-overlay', 'levels-overlay', 'pause-overlay', 'victory-overlay', 'gameover-overlay'].forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      });
+    }
+
+    function showFlexOverlay(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function startLevel(index) {
+      currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+      currentLevel = LEVELS[currentLevelIndex];
+
+      itemsGroup.clear();
+      fxGroup.clear();
+      activeItems = [];
+      portalObj = null;
+      particles = [];
+      confetti = [];
+
+      fruitsCollected = 0;
+      starsCollected = 0;
+      hearts = 3;
+      elapsedTime = 0;
+      invulnTimer = 0;
+
+      buildArena(currentLevel);
+      resetSnakeToSafeStart(false);
+
+      // Spawn initial fruits & star
+      spawnItem('fruit');
+      if (currentLevel.fruitsGoal >= 8) spawnItem('fruit');
+      if (currentLevel.starsGoal > 0) spawnItem('star');
+
+      updateHUD();
+      hideAllOverlays();
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('touch-dpad').classList.remove('hidden');
+      document.getElementById('touch-dpad').classList.add('flex');
+      gameState = 'playing';
+
+      showToast(`${currentLevel.emoji} Level ${currentLevel.id}: ${currentLevel.name}`, 'bg-emerald-300');
+    }
+
+    function renderLevelsModal() {
+      const grid = document.getElementById('levels-grid');
+      grid.innerHTML = '';
+      LEVELS.forEach((lvl, idx) => {
+        const unlocked = lvl.id <= progress.unlocked;
+        const bestStars = progress.stars[lvl.id] || 0;
+        const card = document.createElement('button');
+        card.disabled = !unlocked;
+        card.className = `btn-toy text-left p-4 rounded-2xl flex flex-col gap-1 ${
+          unlocked ? 'bg-white hover:bg-amber-50' : 'bg-slate-200 opacity-70 cursor-not-allowed'
+        }`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between w-full">
+            <span class="text-2xl">${unlocked ? lvl.emoji : '🔒'}</span>
+            <span class="text-sm">${'⭐'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}</span>
+          </div>
+          <div class="font-bold text-base">LVL ${lvl.id}: ${lvl.name}</div>
+          <div class="text-xs text-slate-600">
+            🍎 ${lvl.fruitsGoal} ${lvl.starsGoal > 0 ? `• ⭐ ${lvl.starsGoal}` : ''} • ⏱️ ${lvl.parTime}s
+          </div>
+        `;
+        if (unlocked) {
+          card.addEventListener('click', () => startLevel(idx));
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    function queueDirection(nx, nz) {
+      if (gameState !== 'playing') return;
+      const last = dirQueue.length > 0 ? dirQueue[dirQueue.length - 1] : dir;
+      if (last.x === -nx && last.z === -nz) return; // Prevent instant reversal
+      if (last.x === nx && last.z === nz) return;
+      if (dirQueue.length < 2) {
+        dirQueue.push({ x: nx, z: nz });
+        SoundFX.turn();
+      }
+    }
+
+    function handleBump() {
+      if (invulnTimer > 0) return;
+      hearts--;
+      SoundFX.bonk();
+      const head = gridToWorld(snake[0].x, snake[0].z, currentLevel.grid);
+      spawnParticles(head.x, 0.5, head.z, 0xfb7185, 16);
+      updateHUD();
+
+      if (hearts <= 0) {
+        gameState = 'gameover';
+        SoundFX.gameOver();
+        document.getElementById('touch-dpad').classList.add('hidden');
+        document.getElementById('touch-dpad').classList.remove('flex');
+        showFlexOverlay('gameover-overlay');
+        return;
+      }
+
+      invulnTimer = 1.6;
+      showToast(`Ouch! ${hearts} heart${hearts === 1 ? '' : 's'} left!`, 'bg-rose-300');
+      resetSnakeToSafeStart(true);
+    }
+
+    function stepSnake() {
+      if (dirQueue.length > 0) {
+        dir = dirQueue.shift();
+      }
+
+      const head = snake[0];
+      const next = { x: head.x + dir.x, z: head.z + dir.z };
+      const g = currentLevel.grid;
+
+      // Wall collision
+      if (next.x < 0 || next.z < 0 || next.x >= g || next.z >= g) {
+        handleBump();
+        return;
+      }
+
+      // Obstacle collision
+      if (obstacleSet.has(keyOf(next.x, next.z))) {
+        handleBump();
+        return;
+      }
+
+      // Check portal victory
+      if (portalObj && next.x === portalObj.x && next.z === portalObj.z) {
+        completeLevel();
+        return;
+      }
+
+      // Self collision (ignore tail tip since it moves out unless eating)
+      const hitSelf = snake.slice(0, -1).some((s) => s.x === next.x && s.z === next.z);
+      if (hitSelf) {
+        handleBump();
+        return;
+      }
+
+      // Save previous positions for smooth lerp
+      prevSnake = snake.map((s) => ({ ...s }));
+      snake.unshift(next);
+
+      // Check item pickup
+      const itemIdx = activeItems.findIndex((it) => it.x === next.x && it.z === next.z);
+      if (itemIdx !== -1) {
+        const picked = activeItems.splice(itemIdx, 1)[0];
+        const wp = gridToWorld(picked.x, picked.z, g);
+        itemsGroup.remove(picked.mesh);
+        spawnParticles(wp.x, 0.5, wp.z, picked.color, 14);
+
+        if (picked.type === 'fruit') {
+          fruitsCollected++;
+          SoundFX.eat();
+          if (fruitsCollected < currentLevel.fruitsGoal) {
+            const activeFruits = activeItems.filter((i) => i.type === 'fruit').length;
+            const remaining = currentLevel.fruitsGoal - fruitsCollected;
+            if (activeFruits < Math.min(2, remaining)) spawnItem('fruit');
+          }
+        } else {
+          starsCollected++;
+          SoundFX.star();
+          showToast('⭐ Golden Star!', 'bg-amber-300');
+          if (starsCollected < currentLevel.starsGoal) {
+            spawnItem('star');
+          }
+        }
+
+        // Grow snake mesh
+        const newSeg = createBodySegment(snake.length - 1);
+        snakeGroup.add(newSeg);
+        snakeMeshes.push(newSeg);
+        prevSnake.push({ ...prevSnake[prevSnake.length - 1] });
+
+        updateHUD();
+
+        // Check if all goals are met -> open the Rainbow Portal!
+        if (fruitsCollected >= currentLevel.fruitsGoal && starsCollected >= currentLevel.starsGoal) {
+          spawnPortal();
+        }
+      } else {
+        snake.pop();
+      }
+    }
+
+    function completeLevel() {
+      gameState = 'victory';
+      SoundFX.victory();
+      spawnConfetti();
+
+      const earnedStars =
+        1 + (hearts === 3 ? 1 : 0) + (elapsedTime <= currentLevel.parTime ? 1 : 0);
+
+      progress.stars[currentLevel.id] = Math.max(progress.stars[currentLevel.id] || 0, earnedStars);
+      if (currentLevel.id >= progress.unlocked && currentLevel.id < LEVELS.length) {
+        progress.unlocked = currentLevel.id + 1;
+      }
+      saveProgress();
+      reportStars();
+
+      document.getElementById('victory-stars').textContent =
+        '⭐'.repeat(earnedStars) + '☆'.repeat(3 - earnedStars);
+      document.getElementById('victory-title').textContent =
+        currentLevel.id === LEVELS.length ? 'Champion! All Levels Clear!' : `Level ${currentLevel.id} Clear!`;
+      document.getElementById('victory-subtitle').textContent = currentLevel.name;
+      document.getElementById('victory-time').textContent = `${Math.floor(elapsedTime)}s`;
+      document.getElementById('victory-par').textContent = `${currentLevel.parTime}s`;
+      document.getElementById('victory-hearts').textContent = `${hearts}/3`;
+
+      const nextBtn = document.getElementById('victory-next-btn');
+      nextBtn.textContent = currentLevel.id === LEVELS.length ? '🗺️ Levels' : '➡️ Next Level';
+
+      document.getElementById('touch-dpad').classList.add('hidden');
+      document.getElementById('touch-dpad').classList.remove('flex');
+      showFlexOverlay('victory-overlay');
+    }
+
+    function updateSnakeVisuals(t) {
+      const g = currentLevel.grid;
+      const blink = invulnTimer > 0 && Math.floor(invulnTimer * 12) % 2 === 0;
+
+      for (let i = 0; i < snakeMeshes.length; i++) {
+        const mesh = snakeMeshes[i];
+        const curr = snake[i];
+        const prev = prevSnake[i] || curr;
+        if (!curr) continue;
+
+        const ix = prev.x + (curr.x - prev.x) * t;
+        const iz = prev.z + (curr.z - prev.z) * t;
+        const wp = gridToWorld(ix, iz, g);
+
+        mesh.position.set(wp.x, i === 0 ? 0.42 : 0.36 + Math.sin(performance.now() * 0.008 + i) * 0.03, wp.z);
+        mesh.visible = !blink;
+
+        if (i === 0) {
+          const targetAngle = Math.atan2(dir.x, dir.z);
+          mesh.rotation.y = targetAngle;
+          if (tongueMesh) {
+            tongueMesh.visible = Math.sin(performance.now() * 0.01) > 0.25;
+          }
+        } else {
+          const s = Math.max(0.62, 1 - i * 0.02);
+          mesh.scale.setScalar(s);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. INPUT & UI BINDINGS
+    // =========================================================================
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowup' || k === 'w') { e.preventDefault(); queueDirection(0, -1); }
+      else if (k === 'arrowdown' || k === 's') { e.preventDefault(); queueDirection(0, 1); }
+      else if (k === 'arrowleft' || k === 'a') { e.preventDefault(); queueDirection(-1, 0); }
+      else if (k === 'arrowright' || k === 'd') { e.preventDefault(); queueDirection(1, 0); }
+      else if (k === ' ') {
+        e.preventDefault();
+        if (gameState === 'playing') togglePause(true);
+        else if (gameState === 'paused') togglePause(false);
+      }
+    });
+
+    // On-screen D-Pad
+    document.querySelectorAll('.dpad-btn').forEach((btn) => {
+      const map = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const [dx, dz] = map[btn.dataset.dir];
+        queueDirection(dx, dz);
+      });
+    });
+
+    // Swipe controls on canvas
+    let touchStartX = 0;
+    let touchStartY = 0;
+    canvas.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        queueDirection(dx > 0 ? 1 : -1, 0);
+      } else {
+        queueDirection(0, dy > 0 ? 1 : -1);
+      }
+    }, { passive: true });
+
+    function togglePause(pause) {
+      if (pause && gameState === 'playing') {
+        gameState = 'paused';
+        showFlexOverlay('pause-overlay');
+      } else if (!pause && gameState === 'paused') {
+        gameState = 'playing';
+        hideAllOverlays();
+      }
+    }
+
+    document.getElementById('play-btn').addEventListener('click', () => {
+      startLevel(Math.min(progress.unlocked - 1, LEVELS.length - 1));
+    });
+    document.getElementById('open-levels-btn').addEventListener('click', () => {
+      renderLevelsModal();
+      showFlexOverlay('levels-overlay');
+    });
+    document.getElementById('hud-levels-btn').addEventListener('click', () => {
+      if (gameState === 'playing') gameState = 'paused';
+      renderLevelsModal();
+      showFlexOverlay('levels-overlay');
+    });
+    document.getElementById('close-levels-btn').addEventListener('click', () => {
+      const el = document.getElementById('levels-overlay');
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+      if (gameState === 'paused' && document.getElementById('pause-overlay').classList.contains('hidden')) {
+        gameState = 'playing';
+      }
+    });
+    document.getElementById('pause-btn').addEventListener('click', () => togglePause(gameState === 'playing'));
+    document.getElementById('resume-btn').addEventListener('click', () => togglePause(false));
+    document.getElementById('pause-restart-btn').addEventListener('click', () => startLevel(currentLevelIndex));
+    document.getElementById('pause-levels-btn').addEventListener('click', () => {
+      hideAllOverlays();
+      renderLevelsModal();
+      showFlexOverlay('levels-overlay');
+    });
+    document.getElementById('sound-btn').addEventListener('click', () => {
+      document.getElementById('sound-btn').textContent = SoundFX.toggle() ? '🔊' : '🔇';
+    });
+    document.getElementById('cam-btn').addEventListener('click', () => {
+      camMode = (camMode + 1) % CAM_MODES.length;
+      document.getElementById('cam-label').textContent = CAM_MODES[camMode];
+    });
+    document.getElementById('victory-replay-btn').addEventListener('click', () => startLevel(currentLevelIndex));
+    document.getElementById('victory-next-btn').addEventListener('click', () => {
+      if (currentLevel.id < LEVELS.length) startLevel(currentLevelIndex + 1);
+      else {
+        hideAllOverlays();
+        renderLevelsModal();
+        showFlexOverlay('levels-overlay');
+      }
+    });
+    document.getElementById('retry-btn').addEventListener('click', () => startLevel(currentLevelIndex));
+    document.getElementById('gameover-levels-btn').addEventListener('click', () => {
+      hideAllOverlays();
+      renderLevelsModal();
+      showFlexOverlay('levels-overlay');
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. MAIN LOOP
+    // =========================================================================
+    buildArena(LEVELS[0]);
+    resetSnakeToSafeStart(false);
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (gameState === 'playing') {
+        elapsedTime += dt;
+        if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+
+        stepAccum += dt * 1000;
+        if (stepAccum >= currentLevel.stepMs) {
+          stepAccum -= currentLevel.stepMs;
+          stepSnake();
+        }
+
+        const interp = Math.min(1, stepAccum / currentLevel.stepMs);
+        updateSnakeVisuals(interp);
+
+        // Refresh timer every frame roughly
+        document.getElementById('hud-timer').textContent = `⏱️ ${Math.floor(elapsedTime)}s`;
+      }
+
+      // Rotate floating collectibles
+      activeItems.forEach((it, idx) => {
+        it.mesh.rotation.y += dt * (it.type === 'star' ? 2.6 : 1.7);
+        it.mesh.position.y = Math.sin(now * 0.004 + idx) * 0.1;
+      });
+
+      // Animate Rainbow Portal
+      if (portalObj) {
+        portalObj.ring.rotation.z += dt * 2.4;
+        const pulse = 1 + Math.sin(now * 0.008) * 0.08;
+        portalObj.mesh.scale.setScalar(pulse);
+      }
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vy -= 9.5 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+        if (p.life <= 0) {
+          fxGroup.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // Update confetti
+      confetti.forEach((c) => {
+        c.mesh.position.y -= c.vy * dt;
+        c.mesh.rotation.x += c.rx * dt;
+        c.mesh.rotation.y += c.ry * dt;
+        if (c.mesh.position.y < 0.1) c.mesh.position.y = 8 + Math.random() * 3;
+      });
+
+      // Camera positioning
+      const g = currentLevel.grid;
+      const fit = window.IQ?.narrowZoom() ?? 1; // the whole board stays in view on a phone
+      if (gameState === 'menu') {
+        const ang = now * 0.00028;
+        const r = g * 1.15 + 3;
+        camera.position.set(Math.sin(ang) * r, g * 0.78 + 3, Math.cos(ang) * r);
+        camera.lookAt(0, 0, 0);
+      } else if (camMode === 0) {
+        // Isometric
+        const targetPos = new THREE.Vector3(0, g * 0.96 + 3.5, g * 0.88 + 2.5).multiplyScalar(fit);
+        camera.position.lerp(targetPos, 0.08);
+        camera.lookAt(0, -0.3, 0);
+      } else if (camMode === 1) {
+        // Top-Down
+        const targetPos = new THREE.Vector3(0, g * 1.28 + 3, 0.8).multiplyScalar(fit);
+        camera.position.lerp(targetPos, 0.08);
+        camera.lookAt(0, 0, 0);
+      } else {
+        // Chase behind snake head
+        const head = snake[0] || { x: 0, z: 0 };
+        const wp = gridToWorld(head.x, head.z, g);
+        const targetPos = new THREE.Vector3(wp.x - dir.x * 5.2, 6.2, wp.z - dir.z * 5.2);
+        camera.position.lerp(targetPos, 0.07);
+        camera.lookAt(wp.x + dir.x * 1.6, 0.2, wp.z + dir.z * 1.6);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

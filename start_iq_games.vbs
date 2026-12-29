@@ -1,7 +1,7 @@
 ' Start IQ Games for Kids server in the background on http://localhost:3001
 ' - Dynamically resolves the current script directory as the absolute path
 ' - Kills any existing process listening on port 3001 before starting
-' - Starts node server.js silently in the background (no console, no browser popup)
+' - Starts node src\server.js silently in the background (no console, no browser popup)
 
 Option Explicit
 
@@ -16,8 +16,8 @@ Set shell = CreateObject("WScript.Shell")
 ' Always resolve absolute path from the directory containing this .vbs file
 baseDir = fso.GetParentFolderName(WScript.ScriptFullName)
 
-If Not fso.FileExists(fso.BuildPath(baseDir, "server.js")) Then
-    MsgBox "Could not find server.js in:" & vbCrLf & baseDir, vbCritical, "IQ Games Launcher"
+If Not fso.FileExists(fso.BuildPath(baseDir, "src\server.js")) Then
+    MsgBox "Could not find src\server.js in:" & vbCrLf & baseDir, vbCritical, "IQ Games Launcher"
     WScript.Quit 1
 End If
 
@@ -35,7 +35,7 @@ shell.Run psKillCmd, 0, True
 
 ' Set working directory to the repo's absolute path and start the Node server hidden in the background
 shell.CurrentDirectory = baseDir
-startCmd = "cmd /c cd /d """ & baseDir & """ && node server.js"
+startCmd = "cmd /c cd /d """ & baseDir & """ && node src\server.js"
 shell.Run startCmd, 0, False
 
 ' Verify whether port 3001 is actually listening (retry up to ~3 seconds)

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Animal Class 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script src="/assets/js/toy-quiz.js"></script>
+<script>
+// The animal class: one big button for a path that adapts to the child, or a library
+// where the child picks a subject. Every lesson earns a present for the playroom.
+const { COLORS, world } = Kit;
+const { store } = window.IQ;
+const SAVE = 'iq_animal_class';
+const LESSON = 4;
+const SUBJECTS = {
+    letters: { icon: '🔤', name: 'Letters and words', teacher: 'rabbit', make: Quiz.letters },
+    count: { icon: '🔢', name: 'Counting', teacher: 'bear', make: Quiz.count },
+    sum: { icon: '➕', name: 'Plus and minus', teacher: 'elephant', make: Quiz.sum },
+    more: { icon: '⚖️', name: 'More or less', teacher: 'pig', make: Quiz.more },
+    shapes: { icon: '🔷', name: 'Shapes and colours', teacher: 'frog', make: Quiz.shapes },
+    pattern: { icon: '🧶', name: 'Patterns', teacher: 'cat', make: (rng, hard) => (rng.next() < 0.25 ? Quiz.grows : Quiz.pattern)(rng, hard) },
+    odd: { icon: '🔍', name: 'What is different', teacher: 'dog', make: Quiz.odd }
+};
+const PRESENTS = ['ball', 'star', 'car', 'flower', 'hat', 'icecream', 'boat', 'cube', 'drum', 'plane', 'mushroom', 'heart', 'bus', 'umbrella', 'apple', 'rocket', 'cone', 'tree', 'house', 'cheese'];
+const save = { skill: {}, seen: {}, presents: 0, lessons: 0, ...store.get(SAVE, {}) };
+const level = (id) => save.skill[id] || 0;
+function keep() {
+    store.set(SAVE, save);
+    window.IQ.progress(Math.min(save.presents, PRESENTS.length), PRESENTS.length);
+}
+
+// The path mixes what is still new or hard with one subject that goes well
+function path(rng) {
+    const ids = rng.shuffle(Object.keys(SUBJECTS)).sort((a, b) => level(a) + (save.seen[a] || 0) * 0.1 - level(b) - (save.seen[b] || 0) * 0.1);
+    return rng.shuffle([ids[0], ids[1], ids[2], ids[ids.length - 1]]);
+}
+
+const css = document.createElement('style');
+css.textContent = `
+.shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 12px; padding: 16px 0 4px; justify-items: center; }
+.shelf button { position: relative; width: 84px; height: 88px; display: grid; place-items: center; align-content: center; gap: 4px; font: inherit; font-size: 38px; line-height: 1; background: #fff; border: 3px solid var(--iq-ink); border-radius: 20px; box-shadow: 0 5px 0 var(--iq-ink); cursor: pointer; touch-action: manipulation; }
+.shelf button:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--iq-ink); }
+.shelf i { display: block; width: 52px; height: 9px; border: 2px solid var(--iq-ink); border-radius: 9px; background: linear-gradient(var(--iq-sun, #ffd23f), var(--iq-sun, #ffd23f)) 0 0 / var(--p) 100% no-repeat #fff; }
+`;
+document.head.append(css);
+
+function library() {
+    const page = Kit.el('<div class="kit-map" role="dialog" aria-label="Animal Class"><header><h2>Class</h2></header><div class="iq-actions"></div><div class="shelf"></div></div>');
+    page.querySelector('.iq-actions').append(
+        Kit.button(window.IQ.ICON.play, 'Play my lesson', () => lesson(null), 'iq-play'),
+        Kit.button('🧸', `Playroom, ${save.presents} presents`, playroom)
+    );
+    Object.entries(SUBJECTS).forEach(([id, s]) => page.querySelector('.shelf').append(Kit.button(`${s.icon}<i style="--p:${Math.round((level(id) / 9) * 100)}%"></i>`, s.name, () => lesson(id), '')));
+    Kit.showCover(page);
+}
+
+async function lesson(subject) {
+    const rng = Kit.random(Math.floor(Math.random() * 1e9));
+    const list = subject ? Array(LESSON).fill(subject) : path(rng);
+    let misses = 0;
+    for (let i = 0; i < list.length; i++) {
+        const id = list[i];
+        const { icon, teacher, make } = SUBJECTS[id];
+        Kit.stage(icon, '●'.repeat(i + 1) + '○'.repeat(list.length - i - 1));
+        const q = make(rng, level(id));
+        const asking = Quiz.ask(q);
+        // The teacher stands beside the table and listens
+        const half = Math.max((q.perRow || q.choices.length) * (q.gap || 1.55), (q.items?.length || 0) * (q.items?.length > 6 ? 0.95 : 1.12), q.size?.[0] || 0) / 2;
+        const t = Kit.toy(teacher, undefined, world);
+        t.position.set(-half - 0.2, 0, -1.7);
+        t.scale.setScalar(0.95);
+        Kit.idle((time) => { t.rotation.z = Math.sin(time * 2) * 0.06; t.rotation.y = 0.35; });
+        const wrong = await asking;
+        misses += wrong;
+        save.skill[id] = Math.max(0, Math.min(9, level(id) + (wrong === 0 ? 1 : wrong > 1 ? -1 : 0)));
+        save.seen[id] = (save.seen[id] || 0) + 1;
+        keep();
+    }
+    const present = PRESENTS[save.presents];
+    save.lessons += 1;
+    if (present) save.presents += 1;
+    keep();
+    Kit.party();
+    Kit.say(present ? 'A present for your playroom!' : 'Great learning!', false);
+    await Kit.wait(700);
+    Kit.endCard(Kit.starsFor(Math.floor(misses / 2)), present ? '🎁' : '', present ? playroom : library, () => lesson(subject));
+}
+
+// ---------- Playroom: tap a friend or a present and it plays ----------
+function playroom() {
+    Kit.stage('🧸', String(save.presents));
+    Kit.island(8.4, 5.6, 0xffdcae, 0xc98246);
+    Kit.add(world, Kit.box(8.2, 2.6, 0.2, 0.08), new Kit.T.MeshBasicMaterial({ color: 0xcfe9ff }), [0, 1.3, -2.7]);
+    Kit.add(world, Kit.tube(1.7, 1.7, 0.04, 40), COLORS.pink, [0, 0.02, 0.7]);
+    Kit.add(world, Kit.tube(1.3, 1.3, 0.05, 40), 0xfff3f8, [0, 0.03, 0.7]);
+    const place = (name, x, z, size) => {
+        const g = Kit.group(world, x, 0, z);
+        const t = Kit.toy(name, undefined, g);
+        t.scale.setScalar(size);
+        Kit.touch(g, { tap: () => { Kit.sound('pop'); Kit.hop(g, 0.7, 420); Kit.to(t.rotation, { y: t.rotation.y + Math.PI * 2 }, 520, 'both'); Kit.say(name === 'icecream' ? 'ice cream' : name, false); }, drag: (p) => { Kit.to(g.position, { x: Math.max(-3.8, Math.min(3.8, p.x)), y: 0, z: Math.max(-2.2, Math.min(2.4, p.z)) }, 200); } }, 0.5);
+    };
+    Object.values(SUBJECTS).forEach((s, i) => { const a = (i / 7) * Math.PI * 2; place(s.teacher, Math.cos(a) * 1.35, 0.7 + Math.sin(a) * 1.05, 0.75); });
+    PRESENTS.slice(0, save.presents).forEach((name, i) => (i < 10 ? place(name, (i - 4.5) * 0.8, -2, 0.7) : place(name, (i % 2 ? 1 : -1) * 3.2 + (i % 4 > 1 ? 0.6 : -0.3) * (i % 2 ? 1 : -1), -0.9 + Math.floor((i - 10) / 4) * 1.2, 0.7)));
+    Kit.setTray(Kit.tools([['📚', 'Library', library], ['play', 'Play my lesson', () => lesson(null)]]));
+    Kit.view(8.6, 5.6, [0, 0.6, 0], 0.62);
+    Kit.say('This is your playroom!');
+}
+
+Kit.start({ title: 'Class', gesture: 'tap', sky: ['#7fe0c4', '#fff6d6'], groups: [], noMap: true, open: library, map: library });
+</script>
+</body>
+</html>

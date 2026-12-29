@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Number Friends 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Number friends: as tall as the number they are. Put two together to add,
+// tap one to cut it in two, and send the right friend up to each door.
+const { COLORS, world } = Kit;
+const UNIT = 0.4;
+const TOP = 10;
+const BODY = [0, 0xf2484b, 0xff8a3d, 0xffc62e, 0x57c84d, 0x35a7f2, 0x5b6ee8, 0x9a68f5, 0xff7eb6, 0x9fb0c6, 0xf4f1ff];
+const NAMES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const ALBUM = 'iq_number_friends';
+const SHELF = 5.3;
+let friends, doors, misses, busy, hinted;
+
+// ---------- Tasks: start numbers and door numbers always share one total ----------
+function cut(rng, n) { const a = 1 + rng.int(n - 1); return [a, n - a]; }
+function makeTask(group, at) {
+    const rng = Kit.random(group * 100 + at + 11);
+    const doorCount = at < 3 ? 1 : at < 7 ? 2 : 3;
+    const low = 3 + Math.floor(at / 3);
+    const high = Math.min(TOP, 4 + at);
+    let goals = Array.from({ length: doorCount }, () => low + rng.int(Math.max(1, high - low + 1)));
+    if (group === 0) return { goals, start: rng.shuffle(goals.flatMap((g) => { const [a, b] = cut(rng, g); return at > 4 && b > 1 && rng.next() < 0.5 ? [a, ...cut(rng, b)] : [a, b]; })) };
+    if (group === 1) {
+        // Doors want pieces, so big friends must be cut
+        const start = Array.from({ length: Math.max(1, doorCount - 1) }, () => Math.max(3, low + 1 + rng.int(Math.max(1, high - low))));
+        goals = start.flatMap((n) => cut(rng, Math.min(TOP, n)));
+        return { goals, start };
+    }
+    // Both: the same total, dealt out in a different way, with nothing ready-made
+    goals = goals.map((g) => Math.min(8, g));
+    if (goals.length === 1) goals.push(2 + rng.int(3));
+    let total = goals.reduce((a, b) => a + b, 0);
+    const start = [];
+    while (total > 0) {
+        const n = Math.min(total, 1 + rng.int(Math.min(TOP, 3 + at)));
+        start.push(n);
+        total -= n;
+    }
+    if (start.some((n) => goals.includes(n)) || start.length > 5 || start.length < 2) {
+        // Move one unit between friends until no friend already fits a door
+        for (let i = 0; i < 40; i++) {
+            const a = rng.int(start.length);
+            const b = rng.int(start.length);
+            if (a !== b && start[a] > 1 && start[b] < TOP) { start[a] -= 1; start[b] += 1; }
+            if (!start.some((n) => goals.includes(n))) break;
+        }
+        while (start.length > 5) { const [a, b] = start.splice(0, 2); start.push(Math.min(TOP, a + b)); }
+    }
+    return { goals, start };
+}
+
+// ---------- Drawing ----------
+function friend(n, x) {
+    const g = Kit.group(world, x, 0, 0);
+    const body = Kit.group(g);
+    const wide = 0.86;
+    for (let i = 0; i < n; i++) {
+        const b = Kit.add(body, Kit.box(wide, UNIT * 0.97, 0.62, 0.09), BODY[n], [0, UNIT * (i + 0.5) + 0.12, 0]);
+        b.userData.level = i;
+    }
+    const y = UNIT * (n - 0.5) + 0.14;
+    Kit.face(body, 0, y + (n > 1 ? 0.03 : 0.02), 0.33, n > 1 ? 0.68 : 0.62);
+    if (n > 1) Kit.label(body, n, 0.42, '#17305c', [0, UNIT * 0.5 + 0.12, 0.33]);
+    else Kit.label(body, 1, 0.28, '#ffffff', [0.33, 0.2, 0.33]);
+    [-1, 1].forEach((s) => {
+        Kit.add(body, Kit.ball(0.12), BODY[n], [s * 0.22, 0.08, 0.1], [0, 0, 0], [1, 0.8, 1.3]);
+        Kit.add(body, Kit.tube(0.05, 0.05, 0.3, 8), BODY[n], [s * 0.52, Math.max(0.3, y - 0.25), 0], [0, 0, s * 0.8]);
+    });
+    if (n === 10) { Kit.add(body, Kit.tube(0.3, 0.24, 0.16, 5), COLORS.yellow, [0, UNIT * n + 0.24, 0]); }
+    const f = { g, body, n, held: false };
+    Kit.idle((t) => { body.scale.set(1 + Math.sin(t * 3 + n) * 0.012, 1 + Math.sin(t * 3 + n + 1.5) * 0.012, 1); });
+    Kit.touch(g, {
+        grab: () => { f.held = true; },
+        tap: (point) => { f.held = false; split(f, point.y - g.position.y); },
+        drag: (p) => { f.held = false; drop(f, p); },
+        axis: 'z', lift: 0.7
+    });
+    friends.push(f);
+    return f;
+}
+function remove(f) {
+    friends = friends.filter((o) => o !== f);
+    Kit.untouch(f.g);
+    world.remove(f.g);
+}
+function seats(count) {
+    const gap = Math.min(1.5, 7 / Math.max(1, count));
+    return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * gap);
+}
+function line() {
+    friends.sort((a, b) => a.g.position.x - b.g.position.x);
+    const x = seats(friends.length);
+    return Promise.all(friends.map((f, i) => (f.held ? null : Kit.to(f.g.position, { x: x[i], y: 0, z: 0 }, 260))));
+}
+
+function start(group, at) {
+    const task = makeTask(group, at);
+    friends = [];
+    misses = 0;
+    hinted = 0;
+    busy = false;
+    Kit.island(8.2, 2.2, 0xa6e3b4, 0xc98f5a);
+    Kit.add(world, Kit.box(8.2, 0.24, 1.3, 0.1), 0xc98246, [0, SHELF - 0.12, -0.6]);
+    const x = seats(task.goals.length).map((v) => v * 1.4);
+    doors = task.goals.map((n, i) => {
+        const g = Kit.group(world, x[i], SHELF, -0.55);
+        Kit.add(g, Kit.box(1.3, 1.5, 0.3, 0.14), BODY[n], [0, 0.75, 0]);
+        Kit.add(g, Kit.box(1, 1.2, 0.1, 0.045), 0xffffff, [0, 0.72, 0.14]);
+        const label = Kit.label(g, n, 1, '#17305c', [0, 0.92, 0.22]);
+        // As many dots as the number, for children who do not read numbers yet
+        const dots = Kit.group(g, 0, 0.3, 0.2);
+        for (let k = 0; k < n; k++) Kit.add(dots, Kit.ball(0.045), BODY[n], [((k % 5) - (Math.min(5, n) - 1) / 2) * 0.16, -Math.floor(k / 5) * 0.14 + 0.05, 0]);
+        return { g, n, label, open: false };
+    });
+    const at0 = seats(task.start.length);
+    task.start.forEach((n, i) => Kit.grow(friend(n, at0[i]).g, 1, i * 90));
+    Kit.setTray(Kit.tools([['💡', 'Hint', hint], ['🔄', 'Start again', () => Kit.play(Kit.current)]]));
+    Kit.view(8.4, 7.7, [0, 3.15, 0], 0.12);
+    Kit.say(['Put friends together to make the number on the door!', 'Tap a friend to cut it in two!', 'Put together and cut to open every door!'][group]);
+}
+
+// ---------- Playing ----------
+async function split(f, y) {
+    if (busy) return;
+    if (f.n === 1) { Kit.sound('tap'); Kit.hop(f.g, 0.4); return; }
+    busy = true;
+    const low = Math.max(1, Math.min(f.n - 1, Math.round((y - 0.12) / UNIT)));
+    const x = f.g.position.x;
+    Kit.sound('pop');
+    remove(f);
+    const a = friend(low, x - 0.25);
+    const b = friend(f.n - low, x + 0.25);
+    b.g.position.y = low * UNIT;
+    Kit.say(`${NAMES[a.n]} and ${NAMES[b.n]}`, false);
+    await line();
+    busy = false;
+}
+async function join(f, other) {
+    busy = true;
+    const sum = f.n + other.n;
+    const x = other.g.position.x;
+    await Kit.to(f.g.position, { x, y: other.n * UNIT, z: 0 }, 180);
+    Kit.sound('place');
+    Kit.say(`${NAMES[f.n]} and ${NAMES[other.n]} make ${NAMES[sum]}!`, false);
+    remove(f);
+    remove(other);
+    const made = friend(sum, x);
+    made.g.scale.set(1.2, 0.8, 1.2);
+    await Kit.to(made.g.scale, { x: 1, y: 1, z: 1 }, 260, 'back');
+    await line();
+    busy = false;
+}
+async function enter(f, door) {
+    busy = true;
+    door.open = true;
+    Kit.sound('good');
+    Kit.say(`${NAMES[f.n]}!`, false);
+    f.held = true;
+    Kit.untouch(f.g);
+    Kit.to(f.g.scale, { x: 0.3, y: 0.3, z: 0.3 }, 280);
+    await Kit.to(f.g.position, { x: door.g.position.x, y: SHELF + 0.1, z: 0 }, 280);
+    remove(f);
+    door.label.visible = false;
+    Kit.add(door.g, Kit.starGeo(), COLORS.yellow, [0, 0.85, 0.3], [0, 0, 0], 0.9);
+    Kit.hop(door.g, 0.25);
+    const album = new Set(window.IQ.store.get(ALBUM, []));
+    album.add(f.n);
+    window.IQ.store.set(ALBUM, [...album]);
+    await line();
+    busy = false;
+    if (doors.every((d) => d.open)) {
+        await Kit.wait(250);
+        Kit.done(hinted > 1 ? 2 : Kit.starsFor(misses));
+    }
+}
+function drop(f, p) {
+    if (busy) { line(); return; }
+    const door = doors.find((d) => !d.open && Math.abs(d.g.position.x - p.x) < 0.9 && p.y + f.n * UNIT * 0.5 > SHELF - 1);
+    if (door && p.y > 1.2) {
+        if (door.n === f.n) { enter(f, door); return; }
+        misses += 1;
+        Kit.sound('oops');
+        Kit.shake(door.g);
+        Kit.say(f.n > door.n ? 'Too tall!' : 'Too small!', false);
+        line();
+        return;
+    }
+    const other = friends.filter((o) => o !== f).sort((a, b) => Math.abs(a.g.position.x - p.x) - Math.abs(b.g.position.x - p.x))[0];
+    if (other && Math.abs(other.g.position.x - p.x) < 0.75) {
+        if (other.n + f.n <= TOP) { join(f, other); return; }
+        Kit.sound('oops');
+        Kit.say('That is more than ten!', false);
+    }
+    line();
+}
+
+// Finds one useful next step: walk in, join, or cut
+function nextStep() {
+    const wanted = doors.filter((d) => !d.open).map((d) => d.n);
+    for (const n of wanted) { const f = friends.find((o) => o.n === n); if (f) return { kind: 'enter', f, door: doors.find((d) => !d.open && d.n === n) }; }
+    for (const n of wanted) for (const a of friends) for (const b of friends) if (a !== b && a.n + b.n === n) return { kind: 'join', a, b };
+    const n = Math.min(...wanted);
+    const big = friends.filter((f) => f.n > n).sort((a, b) => a.n - b.n)[0];
+    if (big) return { kind: 'cut', f: big, at: n };
+    const [a, b] = [...friends].sort((x, y) => x.n - y.n);
+    return { kind: 'join', a, b };
+}
+function hint() {
+    if (busy) return;
+    hinted += 1;
+    const step = nextStep();
+    if (step.kind === 'enter') { Kit.hop(step.f.g, 0.6); Kit.hop(step.door.g, 0.3); Kit.say(`Take ${NAMES[step.f.n]} up to the door!`); }
+    if (step.kind === 'join') { Kit.hop(step.a.g, 0.6); Kit.hop(step.b.g, 0.6); Kit.say(`Put ${NAMES[step.a.n]} and ${NAMES[step.b.n]} together!`); }
+    if (step.kind === 'cut') { Kit.hop(step.f.g, 0.6); Kit.say(`Cut ${NAMES[step.f.n]}. We need ${NAMES[step.at]}!`); }
+}
+
+Kit.start({
+    title: 'Numbers', gesture: 'drag', sky: ['#7bd3ff', '#fdf3c8'],
+    groups: [['➕', 'Together'], ['✂️', 'Cut'], ['🌟', 'Both']].map(([icon, name]) => ({ icon, name, count: 10 })),
+    // The friends met so far
+    mapExtra: () => {
+        const met = new Set(window.IQ.store.get(ALBUM, []));
+        const row = Kit.el(`<div class="kit-nodes" role="img" aria-label="${met.size} of 10 friends met" style="padding:10px 0 4px;justify-content:center"></div>`);
+        for (let n = 1; n <= TOP; n++) row.append(Kit.el(`<span style="width:38px;height:38px;display:grid;place-items:center;border-radius:12px;font-weight:700;border:3px solid ${met.has(n) ? 'var(--iq-ink)' : 'var(--iq-line)'};background:${met.has(n) ? `#${BODY[n].toString(16).padStart(6, '0')}` : '#f3f8fd'}">${met.has(n) ? n : ''}</span>`));
+        return row;
+    },
+    start
+});
+</script>
+</body>
+</html>

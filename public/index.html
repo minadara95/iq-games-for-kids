@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#5cc3f7" />
+  <title>IQ Games Design for Pippi Anh Tu</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/assets/css/iq-ui.css" />
+  <link rel="stylesheet" href="/assets/css/bubble-motion.css" />
+  <link rel="stylesheet" href="/assets/css/home.css" />
+  <script src="/assets/js/iq-ui.js"></script>
+</head>
+<body>
+  <div class="scenery" aria-hidden="true">
+    <i class="sun"></i>
+    <i class="cloud cloud-1"></i>
+    <i class="cloud cloud-2"></i>
+    <i class="cloud cloud-3"></i>
+    <svg class="hills" viewBox="0 0 1200 220" preserveAspectRatio="none">
+      <path d="M0 110Q220 10 470 96T900 70T1200 100V220H0Z" fill="#a5e88f" />
+      <path d="M0 160Q300 70 620 150T1200 130V220H0Z" fill="#7fd873" />
+    </svg>
+  </div>
+
+  <header class="top">
+    <span class="mascot" aria-hidden="true"></span>
+    <h1><span>IQ Games Design</span> <span>for Pippi Anh Tu</span></h1>
+    <button class="dice" id="dice" type="button" aria-label="Surprise me">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="8" y="8" width="48" height="48" rx="14" fill="#fff" stroke="#17305c" stroke-width="4" />
+        <g fill="#f2484b"><circle cx="22" cy="22" r="5" /><circle cx="42" cy="22" r="5" /><circle cx="32" cy="32" r="5" /><circle cx="22" cy="42" r="5" /><circle cx="42" cy="42" r="5" /></g>
+      </svg>
+    </button>
+  </header>
+
+  <main>
+    <ul class="bubbles" id="bubbles"></ul>
+    <div class="oops" id="oops" role="alert" hidden>
+      <button type="button" id="retry">Try again</button>
+    </div>
+  </main>
+
+  <script src="/assets/js/home.js"></script>
+</body>
+</html>

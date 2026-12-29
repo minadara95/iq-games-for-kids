@@ -1,0 +1,261 @@
+/* One look for the home page and all games. Injected after each game's own
+   styles, so rules here win over the game's at equal specificity. */
+@font-face {
+  font-family: 'Fredoka';
+  src: url('../vendor/fredoka.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  --iq-ink: #17305c;
+  --iq-paper: #fffffff5;
+  --iq-soft: #eaf5ff;
+  --iq-line: #c6dcf2;
+  --iq-go: #3fd08a;
+  --iq-sun: #ffd23f;
+  --iq-sky: #8fd6ff;
+  --iq-edge: 12px;
+  --iq-corner: 52px;
+  --iq-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+body, button, input, .font-display { font-family: 'Fredoka', system-ui, sans-serif; }
+button { touch-action: manipulation; }
+/* Text on cards can be pinch-zoomed even though the 3D canvas cannot */
+html:has(canvas), body:has(canvas) { touch-action: pan-y pinch-zoom; }
+:where(body:has(canvas) > *) { touch-action: none; }
+.iq-start, .iq-panel-card, [id$='overlay'], [id*='modal'], #start-screen { touch-action: pan-y pinch-zoom; }
+:focus-visible { outline: 4px solid var(--iq-ink); outline-offset: 3px; }
+
+/* ---------- Corners: home on the left, settings on the right ---------- */
+.iq-round {
+  width: var(--iq-corner); height: var(--iq-corner); padding: 0; flex: none;
+  display: inline-grid; place-items: center; cursor: pointer;
+  color: var(--iq-ink); background: #fff; border: 3px solid var(--iq-ink); border-radius: 50%;
+  box-shadow: 0 4px 0 var(--iq-ink); transition: transform 0.15s var(--iq-spring), box-shadow 0.15s;
+  font-size: 24px; line-height: 1; -webkit-tap-highlight-color: transparent;
+}
+.iq-round:hover { background: var(--iq-sun); }
+.iq-round:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--iq-ink); }
+.iq-round svg { width: 30px; height: 30px; display: block; }
+#iq-home-btn, #iq-gear { position: fixed; top: max(var(--iq-edge), env(safe-area-inset-top)); z-index: 60; }
+#iq-home-btn { left: max(var(--iq-edge), env(safe-area-inset-left)); }
+#iq-gear { right: max(var(--iq-edge), env(safe-area-inset-right)); }
+
+/* Each game's top bar sits between the two corners */
+#hud:not(.inset-0), #hud-top { left: 76px; right: 76px; }
+#hud.inset-x-0 { padding: 12px 0; }
+#hud.inset-0 > div:has(#star-count) { left: 76px; right: auto; top: 14px; }
+#hud.inset-0 > #danger-badge { right: 76px; top: 14px; }
+
+/* ---------- Cards ---------- */
+.glass, .glass-card, .glass-panel, .glass-pill, .toy-card, .voxel-card, .hud-pill, .star-badge {
+  color: var(--iq-ink); background: var(--iq-paper);
+  border: 3px solid var(--iq-ink); box-shadow: 0 4px 0 var(--iq-ink);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+/* Game texts were coloured for dark or tinted cards; on white they need ink */
+:is(.glass, .glass-card, .glass-panel, .glass-pill, .toy-card, .voxel-card) :is(h1, h2, p, span, div, b, td, th, button) { color: var(--iq-ink); }
+:is(.glass, .glass-card, .glass-panel) .text-transparent { background: none; }
+:is(.glass, .glass-card, .glass-panel) :is([class*='bg-white/'], [class*='bg-slate-9'], [class*='-950/']) { background-color: var(--iq-soft); }
+:is(.glass, .glass-card, .glass-panel) :is([class*='border-white/']) { border-color: var(--iq-line); }
+.border-slate-900, .border-slate-800 { border-color: var(--iq-ink); }
+.rarity-common { border-color: #9fb0c6; }
+.rarity-uncommon { border-color: #2fc47a; }
+.rarity-rare { border-color: #2f8df0; }
+.rarity-epic { border-color: #9a68f5; }
+.rarity-mythic { border-color: #ffb400; }
+
+/* ---------- Buttons ---------- */
+.btn-toy, .toy-btn, .voxel-btn, .btn-3d, .btn-primary, .btn-pill, .hud-btn, .dpad-btn, .big-play-btn, .sound-btn {
+  color: var(--iq-ink); border: 3px solid var(--iq-ink); box-shadow: 0 4px 0 var(--iq-ink); cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+}
+:is(.btn-toy, .toy-btn, .voxel-btn, .btn-3d, .btn-primary, .btn-pill, .hud-btn, .dpad-btn, .big-play-btn, .sound-btn):active {
+  transform: translateY(3px); box-shadow: 0 1px 0 var(--iq-ink);
+}
+.btn-primary, .big-play-btn { background: var(--iq-go); }
+.sound-btn { background: #fff; }
+:is(.toy-btn, .btn-toy, .btn-3d, .btn-pill) :is(span, div) { color: inherit; }
+.choice-active { outline: 4px solid var(--iq-sun); outline-offset: 1px; }
+
+/* Sticks and jump buttons */
+#joystick-base, #joystick-zone { background: #ffffffa6; border: 4px solid var(--iq-ink); box-shadow: 0 4px 0 var(--iq-ink); }
+#joystick-knob { background: var(--iq-sun); border: 4px solid var(--iq-ink); box-shadow: none; }
+#jump-btn { color: var(--iq-ink); background: var(--iq-go); border: 4px solid var(--iq-ink); box-shadow: 0 5px 0 var(--iq-ink); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#jump-btn:active, #jump-btn.pressed { background: var(--iq-sun); }
+
+/* ---------- Start screen ---------- */
+.iq-start {
+  width: min(100%, 440px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 22px 26px;
+  text-align: center; color: var(--iq-ink); background: var(--iq-paper);
+  border: 4px solid var(--iq-ink); border-radius: 36px; box-shadow: 0 7px 0 var(--iq-ink);
+}
+.iq-start h1 { margin: 0; font-size: clamp(1.9rem, 6vw, 2.6rem); font-weight: 700; line-height: 1; }
+.iq-art {
+  width: clamp(110px, 24dvh, 190px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; flex: none;
+  border: 5px solid #fff; box-shadow: 0 0 0 4px var(--iq-ink);
+}
+.iq-art svg { width: 100%; height: 100%; display: block; }
+.iq-how { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
+.iq-gesture { width: 104px; height: 84px; overflow: visible; }
+.iq-actions { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.iq-play {
+  width: 92px; height: 92px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  color: var(--iq-ink); background: var(--iq-go); border: 4px solid var(--iq-ink); border-radius: 50%;
+  box-shadow: 0 6px 0 var(--iq-ink); animation: iq-invite 2.4s ease-in-out infinite;
+}
+.iq-play svg { width: 56px; height: 56px; }
+.iq-play:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--iq-ink); animation: none; }
+.iq-play:disabled { opacity: 0.35; animation: none; cursor: default; }
+.iq-actions .iq-round { width: 64px; height: 64px; font-size: 30px; }
+@keyframes iq-invite { 0%, 60%, 100% { transform: scale(1); } 75% { transform: scale(1.09); } }
+
+.iq-best { display: flex; gap: 4px; }
+.iq-best[hidden] { display: none; }
+.iq-best svg { width: 34px; height: 34px; fill: #d5e2f0; stroke: var(--iq-ink); stroke-width: 1.8; stroke-linejoin: round; }
+.iq-best svg.won { fill: var(--iq-sun); }
+
+/* Picture choices: no words, a ring marks the picked one */
+.iq-picks { display: flex; justify-content: center; gap: 12px; }
+.iq-pick {
+  width: 68px; height: 68px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  font-size: 34px; line-height: 1; background: #fff; border: 3px solid var(--iq-ink); border-radius: 22px;
+  box-shadow: 0 4px 0 var(--iq-ink); transition: transform 0.15s var(--iq-spring);
+}
+.iq-pick.iq-swatch { width: 52px; height: 52px; border-radius: 50%; }
+.iq-pick:is(.choice-active, .selected, [aria-pressed='true']) {
+  outline: 5px solid var(--iq-sun); outline-offset: 1px; transform: scale(1.08);
+}
+
+/* Keys are only shown where there is a keyboard to press */
+.iq-keys { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .iq-keys { display: inline-grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
+  .iq-keys-sides { grid-template-columns: repeat(2, 28px); }
+  .iq-keys-space { grid-template-columns: 96px; }
+}
+.iq-keys b { height: 28px; display: grid; place-items: center; font-size: 12px; background: #fff; border: 2.5px solid var(--iq-ink); border-radius: 8px; box-shadow: 0 2px 0 var(--iq-ink); }
+.iq-keys .up { grid-column: 2; margin-bottom: 0; }
+.iq-keys-arrows b:nth-child(2) { grid-column: 1; }
+
+/* ---------- Gesture demos ---------- */
+.iq-gesture g, .iq-gesture path, .iq-gesture circle { transform-box: fill-box; }
+.iq-gesture g { transform-box: view-box; }
+.g-tap { animation: g-tap 1.4s ease-in-out infinite; }
+.g-ring { transform-origin: center; animation: g-ring 1.4s ease-out infinite; }
+.g-swipe { animation: g-swipe 4.8s ease-in-out infinite; }
+.g-side { animation: g-side 2s ease-in-out infinite; }
+.g-stick { animation: g-stick 3.6s ease-in-out infinite; }
+.g-drag { animation: g-drag 2.4s ease-in-out infinite; }
+.g-pull { animation: g-pull 2.4s ease-in-out infinite; }
+.g-ball { animation: g-ball 2.4s ease-in infinite; }
+.g-aim { animation: g-aim 2.4s linear infinite; }
+@keyframes g-tap { 0%, 55%, 100% { transform: translateY(8px); } 25% { transform: translateY(-2px); } }
+@keyframes g-ring { 0%, 30% { transform: scale(0.3); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes g-swipe {
+  0%, 25%, 50%, 75%, 100% { transform: none; }
+  15% { transform: translateX(26px); } 40% { transform: translateY(20px); }
+  65% { transform: translateX(-26px); } 90% { transform: translateY(-20px); }
+}
+@keyframes g-side { 0%, 100% { transform: translateX(-24px); } 50% { transform: translateX(24px); } }
+@keyframes g-stick { 0%, 100% { transform: none; } 20% { transform: translate(0, -16px); } 45% { transform: translate(17px, 0); } 70% { transform: translate(-17px, 4px); } }
+@keyframes g-drag { 0%, 15% { transform: none; } 60%, 95% { transform: translate(70px, -28px); } 100% { transform: translate(70px, -28px); opacity: 0.2; } }
+@keyframes g-pull { 0%, 10% { transform: none; } 55% { transform: translateY(26px); } 68%, 100% { transform: translateY(26px); opacity: 0.35; } }
+@keyframes g-ball { 0%, 60% { transform: none; } 85%, 100% { transform: translateY(-34px); } }
+@keyframes g-aim { 0%, 15% { opacity: 0; } 50%, 60% { opacity: 1; } 75%, 100% { opacity: 0; } }
+
+.iq-hint {
+  position: fixed; z-index: 30; left: 50%; top: 46%; translate: -50% -50%; pointer-events: none;
+  padding: 16px 24px; background: var(--iq-paper); border: 4px solid var(--iq-ink); border-radius: 32px;
+  box-shadow: 0 6px 0 var(--iq-ink); transition: opacity 0.35s, transform 0.35s;
+}
+.iq-hint .iq-gesture { width: 150px; height: 120px; display: block; }
+.iq-hint.gone { opacity: 0; transform: scale(0.8); }
+
+/* ---------- Settings panel ---------- */
+.iq-panel { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: flex-end; align-items: flex-start; padding: var(--iq-edge); background: #17305c59; }
+.iq-panel[hidden] { display: none; }
+.iq-panel-card {
+  width: min(100%, 340px); max-height: calc(100dvh - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+  padding: 12px 16px 16px; color: var(--iq-ink); background: #fff; border: 4px solid var(--iq-ink); border-radius: 28px; box-shadow: 0 6px 0 var(--iq-ink);
+  animation: iq-drop 0.28s var(--iq-spring);
+}
+@keyframes iq-drop { from { transform: translateY(-16px) scale(0.94); opacity: 0; } }
+.iq-close { align-self: flex-end; }
+.iq-row { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 1.05rem; font-weight: 600; }
+.iq-row + .iq-row { border-top: 2px solid var(--iq-line); }
+#hud-numbers { text-align: right; font-size: 0.95rem; font-weight: 500; }
+.iq-row > span:first-child { flex: none; }
+.iq-row > :not(span:first-child) { position: static; margin: 0; }
+.iq-row > button:not(.iq-switch) {
+  min-width: 56px; min-height: 44px; padding: 4px 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 1rem; font-weight: 600; color: var(--iq-ink); background: var(--iq-soft);
+  border: 3px solid var(--iq-ink); border-radius: 16px; box-shadow: 0 3px 0 var(--iq-ink);
+}
+.iq-switch { width: 68px; height: 40px; padding: 3px; flex: none; cursor: pointer; background: #d5e2f0; border: 3px solid var(--iq-ink); border-radius: 99px; transition: background 0.2s; }
+.iq-switch::before { content: ''; display: block; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 3px solid var(--iq-ink); transition: transform 0.2s var(--iq-spring); }
+.iq-switch[aria-checked='true'] { background: var(--iq-go); }
+.iq-switch[aria-checked='true']::before { transform: translateX(28px); }
+
+/* ---------- Eye break ---------- */
+.iq-break { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 20px; background: linear-gradient(#5cc3f7, #dff5ff); }
+.iq-break > svg { width: min(90vw, 440px); max-height: 50dvh; }
+.b-eyes { animation: b-look 5s ease-in-out infinite; }
+@keyframes b-look { 0%, 15%, 100% { transform: none; } 30%, 80% { transform: translate(12px, -8px); } }
+.b-time { width: min(70vw, 280px); height: 22px; padding: 3px; background: #fff; border: 3px solid var(--iq-ink); border-radius: 99px; }
+.b-time i { display: block; height: 100%; border-radius: 99px; background: var(--iq-sun); transform-origin: 0 50%; animation: b-fill var(--secs) linear both; }
+@keyframes b-fill { from { transform: scaleX(0); } }
+
+/* ---------- Per game ---------- */
+/* Racing keeps its spinning 3D car in the middle, so its start screen has no card */
+#start-screen .iq-start { width: auto; padding: 16px 22px 20px; gap: 16px; }
+.game-title, .win-title { color: #fff; text-shadow: none; -webkit-text-stroke: 9px var(--iq-ink); paint-order: stroke fill; }
+.subtitle-pill { color: var(--iq-ink); }
+@media (min-width: 641px) { #start-screen .iq-start { flex-direction: row; gap: 24px; } }
+#hud-layer #hud-top { padding: 12px 76px; }
+
+/* Shapes: on phones the facts live in a drawer so the shape stays visible */
+.mode-btn.active { color: var(--iq-ink); background: #ffb8d4; }
+#info-toggle { display: none; }
+@media (max-width: 767px) {
+  #info-panel { position: fixed; left: 12px; right: 12px; bottom: 122px; width: auto; max-width: none; max-height: 56dvh; padding: 10px 14px 14px; gap: 10px; }
+  #info-panel .info-actions { flex-direction: row; }
+}
+
+@media (max-width: 767px), (max-height: 480px) {
+  #info-toggle { display: grid; place-items: center; width: 100%; height: 28px; background: none; border: 0; cursor: pointer; }
+  #info-toggle::before { content: ''; width: 56px; height: 7px; border-radius: 9px; background: var(--iq-ink); }
+  #info-panel:not(.open) .info-more { display: none; }
+}
+
+/* Phones: keep only what the child needs in the top bar */
+@media (max-width: 640px) {
+  .hud-extra { display: none; }
+}
+/* Short screens (phone on its side) */
+@media (max-height: 480px) {
+  .iq-start { display: grid; grid-template-columns: auto 1fr auto; place-items: center; width: min(100%, 640px); gap: 10px 22px; padding: 14px 24px; }
+  .iq-start > * { grid-column: 2; }
+  .iq-start .iq-art { grid-column: 1; grid-row: 1 / span 5; width: 130px; }
+  .iq-start .iq-actions { grid-column: 3; grid-row: 1 / span 5; flex-direction: column; gap: 12px; }
+  .iq-start h1 { font-size: 1.6rem; }
+  #info-panel .info-actions { flex-direction: row; }
+  #info-panel { gap: 8px; padding: 8px 14px 12px; }
+  .iq-hint { padding: 8px 14px; }
+  .iq-hint .iq-gesture { width: 100px; height: 80px; }
+  .iq-pick { width: 56px; height: 56px; font-size: 28px; }
+  .iq-pick.iq-swatch { width: 44px; height: 44px; }
+  .iq-start .iq-gesture { width: 84px; height: 66px; }
+  .iq-start .iq-keys-space { display: none; }
+  #start-screen .iq-start { display: flex; flex-direction: row; }
+  .iq-play { width: 72px; height: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .b-time i { animation-duration: var(--secs) !important; }
+  .g-ball, .g-pull, .g-aim, .g-drag, .g-ring { animation: none !important; }
+}

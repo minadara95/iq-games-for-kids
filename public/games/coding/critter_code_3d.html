@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Critter Code 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Little adventures told with picture blocks: walk, jump, pick up, repeat, and "if there is a rock".
+// The maker lets a child lay out an own path, and the theatre lets toys act out a story.
+const { COLORS, world } = Kit;
+const { store } = window.IQ;
+const PER_GROUP = 12;
+const ROOM = 'iq_critter_path';
+const TALE = 'iq_critter_story';
+const HEROES = ['dog', 'cat', 'rabbit', 'bear', 'frog'];
+const FOOT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M12.500 5.500L19 12l-6.500 6.500" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ORDERS = { F: ['Walk', FOOT, '#a8dcff'], B: ['Pick up', '🍓', '#ffc9d6'], '?': ['If there is a rock', '❓', '#fff'] };
+const BLOCKS = { palette: ['F', 'J', 'B'], cases: ['J', 'F', 'B'], caseNames: ['If a rock is next', 'If the way is free'], caseIcons: ['🪨', '🟩'], orders: ORDERS };
+
+// ---------- Paths: '.' grass, 'r' rock, 'o' hole, 'f' fruit. The house stands on the last tile ----------
+function walkable(path, at) { return path[at] !== 'r' && path[at] !== 'o'; }
+// Runs a program without drawing it. Each entry says what happened and which block did it
+function act(path, program, inner = [], count = 0) {
+    const steps = [];
+    let at = 0;
+    const left = new Set([...path].map((c, i) => (c === 'f' ? i : -1)).filter((i) => i >= 0));
+    const end = path.length - 1;
+    const one = (order, row, i) => {
+        const d = order.q ? order.q[path[at + 1] === 'r' ? 0 : 1] : order;
+        const step = { d, row, i, from: at, to: at, ok: true };
+        if (d === 'F' || d === 'J') {
+            step.to = at + (d === 'F' ? 1 : 2);
+            if (step.to > end || !walkable(path, step.to)) step.ok = false;
+            else at = step.to;
+        } else if (d === 'B') step.fruit = left.delete(at);
+        steps.push(step);
+        return step.ok && !(at === end && !left.size);
+    };
+    const run = () => {
+        for (let i = 0; i < program.length; i++) {
+            if (program[i] !== 'O') { if (!one(program[i], 'main', i)) return; continue; }
+            for (let k = 0; k < count; k++) for (let j = 0; j < inner.length; j++) if (!one(inner[j], 'loop', j)) return;
+        }
+    };
+    run();
+    const last = steps[steps.length - 1];
+    return { steps, won: Boolean(last?.ok) && at === end && !left.size };
+}
+
+// Shortest list of single orders through a path, or null
+function solve(path) {
+    const out = [];
+    for (let at = 0; at < path.length - 1;) {
+        if (path[at] === 'f') out.push('B');
+        if (walkable(path, at + 1)) { out.push('F'); at += 1; }
+        else if (at + 2 < path.length && walkable(path, at + 2)) { out.push('J'); at += 2; }
+        else return null;
+    }
+    return out;
+}
+
+function makeLevel(group, at) {
+    for (let attempt = 0; ; attempt++) {
+        const rng = Kit.random(group * 700 + at * 31 + attempt * 997 + 3);
+        if (group === 0) {
+            const length = 2 + Math.ceil(at / 2) + (at > 3 ? 1 : 0);
+            const tiles = ['.', ...Array.from({ length }, () => rng.pick(at < 2 ? ['.'] : at < 4 ? ['.', 'r'] : at < 7 ? ['.', 'r', 'f'] : ['.', 'r', 'f', 'o'])), '.'];
+            const path = tiles.join('');
+            const answer = solve(path);
+            if (!answer || answer.length > 10 || (at > 1 && !/[ro]/.test(path)) || (at > 3 && !path.includes('f'))) continue;
+            return { path, main: answer, inner: [], count: 0, slots: answer.length + 1, loop: 0 };
+        }
+        if (group === 1) {
+            // A small piece that comes again and again
+            const count = 2 + rng.int(at < 4 ? 2 : 4);
+            const inner = Array.from({ length: 1 + rng.int(at < 3 ? 2 : at < 8 ? 3 : 4) }, () => rng.pick(at < 3 ? ['F', 'J'] : ['F', 'J', 'B']));
+            const extra = at > 6 ? Array.from({ length: rng.int(3) }, () => rng.pick(['F', 'J'])) : [];
+            const before = at > 9 && rng.next() < 0.5;
+            const main = before ? [...extra, 'O'] : ['O', ...extra];
+            const flat = [...(before ? extra : []), ...Array(count).fill(inner).flat(), ...(before ? [] : extra)];
+            if (flat.join('').includes('BB') || inner.every((d) => d === 'B') || (inner[0] === 'B' && inner[inner.length - 1] === 'B')) continue;
+            const path = trace(flat, rng);
+            if (!path || path.length > 13 || path.length < 5 || solve(path)?.join('') !== flat.join('')) continue;
+            if (new Set(flat).size === 1 && at > 3) continue;
+            return { path, main, inner, count, slots: Math.max(2, main.length + (at > 3 ? 1 : 0)), loop: Math.max(2, inner.length + (at > 3 ? 1 : 0)) };
+        }
+        // Rocks without any order: only a block that looks ahead can help
+        const count = Math.min(5, 3 + Math.floor(at / 3));
+        const fruit = at > 6;
+        const inner = fruit ? [{ q: ['J', 'F'] }, 'B'] : [{ q: ['J', 'F'] }];
+        const twice = at > 4 && !fruit;
+        const passes = twice ? Array(count * 2).fill(0) : Array(count).fill(0);
+        const jumps = passes.map(() => rng.next() < 0.45);
+        if (jumps.every((j) => j) || !jumps.some((j) => j)) continue;
+        let path = '.';
+        jumps.forEach((j, i) => { path += `${j ? 'r' : ''}${fruit && i < jumps.length - 1 && rng.next() < 0.6 ? 'f' : '.'}`; });
+        if (path.length > 13 || (fruit && !path.includes('f'))) continue;
+        return { path, main: twice ? ['O', 'O'] : ['O'], inner, count, slots: 2, loop: fruit ? 3 : 2 };
+    }
+}
+// The path that a list of orders walks over
+function trace(orders, rng) {
+    const tiles = ['.'];
+    for (const d of orders) {
+        if (d === 'F') tiles.push('.');
+        if (d === 'J') tiles.push(rng.next() < 0.7 ? 'r' : 'o', '.');
+        if (d === 'B') { if (tiles[tiles.length - 1] === 'f') return null; tiles[tiles.length - 1] = 'f'; }
+    }
+    return tiles[tiles.length - 1] === 'f' ? null : tiles.join('');
+}
+
+// ---------- Drawing a path. Long ones bend into rows, like lines in a book ----------
+let hero, fruits, level, coder, hinted, wide;
+const tileAt = (i) => {
+    const row = Math.floor(i / wide);
+    const rows = Math.ceil(level.path.length / wide);
+    const inRow = i % wide;
+    return [(row % 2 ? wide - 1 - inRow : inRow) - (wide - 1) / 2, 0, (row - (rows - 1) / 2) * 1.8];
+};
+const headTo = (from, to) => { const [a, , c] = tileAt(from); const [b, , d] = tileAt(to); return Math.atan2(b - a, d - c); };
+function drawPath(path, heroName, onTile) {
+    wide = window.innerWidth < window.innerHeight ? Math.min(5, path.length) : Math.min(7, path.length);
+    if (Math.ceil(path.length / wide) === 1) wide = path.length;
+    const rows = Math.ceil(path.length / wide);
+    Kit.island(wide + 1.1, rows * 1.8 + 0.7, 0x86d47c);
+    fruits = new Map();
+    [...path].forEach((c, i) => {
+        const [x, , z] = tileAt(i);
+        const g = Kit.group(world, x, 0, z);
+        if (c === 'o') Kit.add(g, Kit.box(0.94, 0.05, 1.1, 0.02), 0x3b6ea5, [0, 0.02, 0]);
+        else Kit.add(g, Kit.box(0.94, 0.12, 1.1, 0.05), 0xffe3a6, [0, 0.04, 0]);
+        if (c === 'r') { Kit.add(g, Kit.ball(0.32), 0x8c97ad, [0, 0.3, 0], [0, i, 0], [1.1, 0.9, 1]); Kit.add(g, Kit.ball(0.16), 0xa9b3c6, [0.24, 0.2, 0.2]); }
+        if (c === 'f') { const f = Kit.toy('strawberry', undefined, g); f.scale.setScalar(0.55); f.position.set(0.18, 0.1, 0.32); fruits.set(i, f); }
+        if (i === path.length - 1) { const h = Kit.toy('house', undefined, g); h.scale.setScalar(0.75); h.position.set(0, 0.08, -0.36); }
+        // Little posts show where the path turns into the next row
+        if (i && Math.floor(i / wide) !== Math.floor((i - 1) / wide)) Kit.add(world, Kit.box(0.5, 0.1, 0.8, 0.04), 0xffe3a6, [x, 0.03, z - 0.9]);
+        if (onTile) Kit.touch(g, { tap: () => onTile(i) });
+    });
+    hero = Kit.toy(heroName, undefined, world);
+    hero.scale.setScalar(0.72);
+    Kit.view(wide + 1.1, rows * 1.55 + 1.5, [0, 0.3, 0], 0.72);
+    home();
+}
+function home() {
+    hero.position.set(...tileAt(0));
+    hero.position.y = 0.1;
+    hero.rotation.y = headTo(0, 1) * 0.7;
+    fruits.forEach((f) => { f.visible = true; f.scale.setScalar(0.55); });
+}
+async function perform({ main, loop, count }) {
+    const { steps, won } = act(level.path, main, loop, count);
+    home();
+    for (const s of steps) {
+        coder.mark(s.row, s.i, s.ok ? 'run' : 'bad');
+        if (s.d === 'B') {
+            await Kit.to(hero.rotation, { x: 0.5 }, 220, 'hop');
+            if (s.fruit) { Kit.sound('good'); const f = fruits.get(s.from); await Kit.to(f.scale, { x: 0.01, y: 0.01, z: 0.01 }, 160); f.visible = false; }
+            else Kit.sound('tap');
+            continue;
+        }
+        const [x0, , z0] = tileAt(s.from);
+        const [x, , z] = s.to < level.path.length ? tileAt(s.to) : [x0 + 0.6, 0, z0];
+        if (s.to < level.path.length) Kit.to(hero.rotation, { y: headTo(s.from, s.from + 1) * 0.7 }, 120);
+        Kit.sound(s.d === 'J' ? 'pop' : 'step');
+        if (s.ok) {
+            Kit.hop(hero, s.d === 'J' ? 0.95 : 0.16, s.d === 'J' ? 460 : 280);
+            await Kit.to(hero.position, { x, z }, s.d === 'J' ? 460 : 280, 'both');
+        } else {
+            const part = s.d === 'J' ? 0.8 : 0.4;
+            Kit.hop(hero, s.d === 'J' ? 0.7 : 0.1, 300);
+            await Kit.to(hero.position, { x: x0 + (x - x0) * part, z: z0 + (z - z0) * part }, 300);
+            Kit.sound('oops');
+            await Kit.shake(hero, 0.1);
+        }
+        hero.position.y = 0.1;
+    }
+    if (won) { Kit.sound('good'); await Kit.hop(hero, 0.6, 420); coder.mark(); return true; }
+    Kit.say(level.path.includes('f') && [...fruits.values()].some((f) => f.visible) && steps.every((s) => s.ok) ? 'Pick up all the strawberries!' : 'Almost! Change a block.', false);
+    await Kit.wait(450);
+    home();
+    return false;
+}
+
+function start(group, at, index) {
+    level = makeLevel(group, at);
+    hinted = false;
+    drawPath(level.path, HEROES[index % HEROES.length]);
+    coder = Kit.coder({
+        ...BLOCKS, palette: [...['F', 'J', 'B'].slice(0, group || at > 3 ? 3 : 2), ...(group ? ['O'] : []), ...(group === 2 ? ['?'] : [])],
+        slots: level.slots, loop: level.loop,
+        onRun: async (state) => { if (await perform(state)) Kit.done(hinted ? 2 : 3); },
+        onHint: hint
+    });
+    Kit.say([['Walk home!', 'Walk home!', 'Jump over the rocks!', 'Jump over the rocks!'][at] || 'Pick up the strawberries on the way home!', 'The same again and again: use the repeat block!', 'The question block looks ahead. Rock? Jump! Free? Walk!'][group]);
+    Kit.debug.solve = () => { Object.assign(coder.state, { main: [...level.main], loop: JSON.parse(JSON.stringify(level.inner)), count: level.count || 2 }); coder.draw(); };
+}
+// Puts the next right block in place, first inside the repeat
+function hint(state) {
+    hinted = true;
+    Kit.sound('place');
+    for (const [row, right] of [['loop', level.inner], ['main', level.main]]) {
+        let same = 0;
+        while (same < right.length && JSON.stringify(state[row][same]) === JSON.stringify(right[same])) same += 1;
+        if (same < right.length || state[row].length > right.length) { state[row] = [...state[row].slice(0, same), ...JSON.parse(JSON.stringify(right.slice(same, same + 1)))]; return; }
+    }
+    if (level.count) state.count = level.count;
+}
+
+// ---------- Maker: tap a tile to change it, then play it ----------
+function maker() {
+    const saved = store.get(ROOM, null) || { path: '..r.f.', hero: 'dog' };
+    const NEXT = { '.': 'r', r: 'f', f: 'o', o: '.' };
+    const build = () => {
+        Kit.stage('🛠️', '');
+        level = { path: saved.path };
+        store.set(ROOM, saved);
+        drawPath(saved.path, saved.hero, (i) => {
+            if (i === 0) saved.hero = HEROES[(HEROES.indexOf(saved.hero) + 1) % HEROES.length];
+            else if (i < saved.path.length - 1) saved.path = saved.path.slice(0, i) + NEXT[saved.path[i]] + saved.path.slice(i + 1);
+            else return;
+            Kit.sound('pop');
+            build();
+        });
+        const size = (d) => { if (saved.path.length + d < 4 || saved.path.length + d > 12) { Kit.sound('oops'); return; } saved.path = d > 0 ? `${saved.path}.` : `${saved.path.slice(0, -2)}.`; Kit.sound('place'); build(); };
+        Kit.setTray(Kit.tools([['➖', 'Shorter', () => size(-1)], ['play', 'Play my game', () => {
+            if (!solve(saved.path)) { Kit.sound('oops'); Kit.say('The hero cannot jump that far. Change a tile!', false); Kit.shake(hero); return; }
+            test();
+        }], ['➕', 'Longer', () => size(1)]]));
+    };
+    const test = () => {
+        Kit.stage('🛠️', '');
+        level = { path: saved.path, main: solve(saved.path), inner: [], count: 0 };
+        drawPath(saved.path, saved.hero);
+        coder = Kit.coder({ ...BLOCKS, palette: ['F', 'J', 'B', 'O', '?'], slots: Math.min(12, level.main.length + 1), loop: 3, onRun: async (state) => { if (await perform(state)) { Kit.party(); Kit.say('You made a game!', false); await Kit.wait(700); Kit.endCard(3, '🛠️', build, test); } }, onHint: hint });
+        Kit.say('Play your own game!');
+    };
+    build();
+    Kit.say('Tap the tiles to make your own game!');
+}
+
+// ---------- Theatre: every toy follows its own row of pictures, all at the same time ----------
+const PLACES = [['🌳', '#8fd8ff', '#f4ffd9', 0x8be07a, 'tree'], ['🌙', '#2b2f77', '#a78bfa', 0xd9d4f5, 'rocket'], ['🏠', '#ffd1a3', '#fff3df', 0xe9b98a, 'house'], ['🌊', '#38b6e8', '#c9fff4', 0xffe6ae, 'boat']];
+const ACTS = {
+    R: ['Go right', FOOT, '#b7f0c6'], L: ['Go left', `<span style="scale:-1 1;display:grid">${FOOT}</span>`, '#d8c5ff'], J: ['Jump', '⬆️', '#ffd9a8'],
+    S: ['Spin', '🌀', '#a8dcff'], G: ['Grow', '🎈', '#ffc9d6'], H: ['Love', '❤️', '#ffe0e6'], T: ['Talk', '💬', '#fff']
+};
+const CAST = ['cat', 'dog', 'rabbit', 'bear', 'pig', 'frog', 'elephant', 'chick', 'bee', 'fish', 'car', 'rocket'];
+const VOICE = { cat: 'Meow!', dog: 'Woof!', rabbit: 'Hello!', bear: 'Grr!', pig: 'Oink!', frog: 'Ribbit!', elephant: 'Toot!', chick: 'Cheep!', bee: 'Buzz!', fish: 'Blub!', car: 'Beep beep!', rocket: 'Whoosh!' };
+function theatre() {
+    const tale = store.get(TALE, null) || { place: 0, cast: [{ toy: 'cat', acts: ['R', 'H'] }, { toy: 'bear', acts: ['L', 'T', 'J'] }] };
+    let chosen = 0;
+    let playing = false;
+    let actors = [];
+    const X = (i) => (i - (tale.cast.length - 1) / 2) * 2.1;
+    const stage = () => {
+        Kit.stage('🎬', '');
+        store.set(TALE, tale);
+        const [, top, low, ground, prop] = PLACES[tale.place];
+        Kit.sky(top, low);
+        Kit.island(8, 3.4, ground);
+        [-3.4, 3.3].forEach((x, i) => { const p = Kit.toy(prop, undefined, world); p.position.set(x, 0, -1); p.scale.setScalar(1.3 - i * 0.25); });
+        actors = tale.cast.map((c, i) => {
+            const g = Kit.group(world, X(i), 0, 0.35);
+            const spot = Kit.add(g, Kit.tube(0.62, 0.66, 0.06, 30), COLORS.yellow, [0, 0.03, 0]);
+            spot.visible = i === chosen;
+            const toy = Kit.toy(c.toy, undefined, g);
+            toy.scale.setScalar(1.15);
+            Kit.touch(g, { tap: () => {
+                if (playing) return;
+                Kit.sound('pop');
+                // A second tap on the same toy swaps it for another one
+                if (chosen === i) { const free = CAST.filter((n) => !tale.cast.some((o) => o.toy === n)); c.toy = free[(CAST.indexOf(c.toy) + 1) % free.length]; }
+                chosen = i;
+                stage();
+            } }, 0.7);
+            return { g, toy, c };
+        });
+        tray();
+        Kit.view(8.2, 4.4, [0, 0.8, 0], 0.32);
+    };
+    const tray = () => {
+        const me = tale.cast[chosen];
+        const row = Kit.el('<div class="kit-row main" aria-label="What this toy does"></div>');
+        me.acts.forEach((a, i) => { const b = Kit.button(ACTS[a][1], `${ACTS[a][0]}. Tap to remove`, () => { if (playing) return; me.acts.splice(i, 1); Kit.sound('tap'); store.set(TALE, tale); tray(); }, 'kit-block'); b.style.setProperty('--c', ACTS[a][2]); row.append(b); });
+        for (let i = me.acts.length; i < 6; i++) row.append(Kit.el('<span class="kit-slot"></span>'));
+        const blocks = Kit.el('<div class="kit-tools kit-palette"></div>');
+        Object.entries(ACTS).forEach(([a, [name, icon, color]]) => { const b = Kit.button(icon, name, () => { if (playing) return; if (me.acts.length >= 6) { Kit.sound('oops'); return; } me.acts.push(a); Kit.sound('place'); store.set(TALE, tale); tray(); }, 'kit-block'); b.style.setProperty('--c', color); blocks.append(b); });
+        const code = Kit.el('<div class="kit-code"></div>');
+        code.append(row, blocks);
+        const cast = (d) => { if (playing) return; if (d > 0 && tale.cast.length < 3) tale.cast.push({ toy: CAST.find((n) => !tale.cast.some((c) => c.toy === n)), acts: ['J'] }); else if (d < 0 && tale.cast.length > 1) tale.cast.splice(chosen, 1); else { Kit.sound('oops'); return; } chosen = d > 0 ? tale.cast.length - 1 : 0; Kit.sound('place'); stage(); };
+        Kit.setTray(code, Kit.tools([[PLACES[tale.place][0], 'Change the place', () => { if (playing) return; tale.place = (tale.place + 1) % PLACES.length; Kit.sound('pop'); stage(); }], ['➖', 'Fewer toys', () => cast(-1)], ['play', 'Play my story', show], ['➕', 'More toys', () => cast(1)]]));
+    };
+    const doing = {
+        R: ({ g }) => { Kit.hop(g, 0.2, 500); return Kit.to(g.position, { x: Math.min(3.4, g.position.x + 1.2) }, 500, 'both'); },
+        L: ({ g }) => { Kit.hop(g, 0.2, 500); return Kit.to(g.position, { x: Math.max(-3.4, g.position.x - 1.2) }, 500, 'both'); },
+        J: ({ g }) => { Kit.sound('pop'); return Kit.hop(g, 1.1, 560); },
+        S: async ({ toy }) => { await Kit.to(toy.rotation, { y: Math.PI * 2 }, 640, 'both'); toy.rotation.y = 0; },
+        G: ({ toy }) => Kit.to(toy.scale, { x: 2, y: 2, z: 2 }, 800, 'hop'),
+        H: async ({ g }) => { const h = Kit.add(g, Kit.heartGeo(), COLORS.red, [0, 1.35, 0.2], [0, 0, 0], 0.7); Kit.sound('good'); await Kit.to(h.position, { y: 2.2 }, 700); g.remove(h); },
+        T: async ({ g, c, toy }) => { Kit.say(VOICE[c.toy], false); const b = Kit.group(g, 0.55, 1.45, 0.2); Kit.add(b, Kit.ball(0.3), 0xffffff, [0, 0, 0], [0, 0, 0], [1.3, 0.9, 0.4]); Kit.label(b, '♪', 0.4, '#17305c', [0, 0, 0.15]); Kit.to(toy.rotation, { z: 0.15 }, 700, 'hop'); await Kit.wait(800); g.remove(b); }
+    };
+    const show = async () => {
+        if (playing) return;
+        playing = true;
+        actors.forEach((a) => { a.g.children[0].visible = false; });
+        await Promise.all(actors.map(async (a) => { for (const d of a.c.acts) await doing[d](a); }));
+        Kit.party();
+        await Kit.wait(600);
+        playing = false;
+        stage();
+    };
+    stage();
+    Kit.say('Make a story! Pick what each toy does, then press play.');
+}
+
+Kit.start({
+    title: 'Critter Code', gesture: 'drag', sky: ['#7fd3ff', '#fff4d0'],
+    groups: [['👣', 'Steps'], ['🔁', 'Repeat'], ['❓', 'What if']].map(([icon, name]) => ({ icon, name, count: PER_GROUP })),
+    mapExtra: () => {
+        const row = Kit.el('<div class="iq-actions" style="padding:6px 0"></div>');
+        row.append(Kit.button('🎬', 'Make a story', theatre), Kit.button('🛠️', 'Make a game', maker));
+        return row;
+    },
+    start: (group, at, index) => { Kit.sky('#7fd3ff', '#fff4d0'); start(group, at, index); }
+});
+</script>
+</body>
+</html>

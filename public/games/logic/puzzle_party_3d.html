@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Puzzle Party 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script src="/assets/js/toy-quiz.js"></script>
+<script>
+// Five kinds of short riddles: patterns, the odd one out, fitting pieces,
+// picture grids, and first moves with chess friends.
+const { COLORS, world } = Kit;
+const ROUNDS = [3, 3, 2, 2, 1];
+
+async function start(group, at, index) {
+    let misses = 0;
+    for (let round = 0; round < ROUNDS[group]; round++) {
+        Kit.clear();
+        const rng = Kit.random(index * 100 + round + 1);
+        if (group === 0) misses += await Quiz.ask(at > 2 && round === 2 ? Quiz.grows(rng, at) : Quiz.pattern(rng, at));
+        if (group === 1) misses += await Quiz.ask(Quiz.odd(rng, at));
+        if (group === 2) misses += await Quiz.ask(fitQuestion(rng, at));
+        if (group === 3) misses += await Quiz.ask(gridQuestion(rng, at));
+        if (group === 4) misses += await chess(rng, at);
+    }
+    Kit.done(Kit.starsFor(misses), at === 9 ? '🏆' : '');
+}
+
+// ---------- Fit: which piece fills the hole? ----------
+const turn = (cells) => cells.map(([x, y]) => [-y, x]);
+const flip = (cells) => cells.map(([x, y]) => [-x, y]);
+function tidy(cells) {
+    const [mx, my] = [Math.min(...cells.map((c) => c[0])), Math.min(...cells.map((c) => c[1]))];
+    return cells.map(([x, y]) => [x - mx, y - my]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const sign = (cells) => JSON.stringify(tidy(cells));
+function turns(cells) {
+    const out = [cells];
+    for (let i = 0; i < 3; i++) out.push(turn(out[i]));
+    return out;
+}
+const alike = (a, b, flips) => turns(a).concat(flips ? turns(flip(a)) : []).some((t) => sign(t) === sign(b));
+function blob(rng, size, w, h) {
+    const cells = [[rng.int(w), rng.int(h)]];
+    while (cells.length < size) {
+        const [x, y] = rng.pick(cells);
+        const [dx, dy] = rng.pick(Object.values(Kit.DIRS));
+        const [nx, ny] = [x + dx, y + dy];
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !cells.some((c) => c[0] === nx && c[1] === ny)) cells.push([nx, ny]);
+    }
+    return cells;
+}
+function piece(cells, color, size = 0.36) {
+    const g = Kit.group();
+    const t = tidy(cells);
+    const [w, h] = [Math.max(...t.map((c) => c[0])), Math.max(...t.map((c) => c[1]))];
+    t.forEach(([x, y]) => Kit.add(g, Kit.box(size * 0.97, size * 0.8, size * 0.97, 0.04), color, [(x - w / 2) * size, size * 0.4, (y - h / 2) * size]));
+    return g;
+}
+function fitQuestion(rng, at) {
+    const size = at < 2 ? 3 : at < 6 ? 4 : 5;
+    const [w, h] = at < 5 ? [4, 3] : [5, 4];
+    const hole = blob(rng, size, w, h);
+    const wrong = [];
+    while (wrong.length < (at < 3 ? 1 : 2)) {
+        const other = blob(rng, size, w, h);
+        // Mirror images only appear in the hardest levels
+        if (alike(other, hole, at < 8) || wrong.some((o) => alike(o, other, true))) { if (size === 3 && wrong.length) break; continue; }
+        wrong.push(other);
+    }
+    const color = rng.pick([COLORS.red, COLORS.blue, COLORS.green, COLORS.purple, COLORS.orange]);
+    const options = rng.shuffle([hole, ...wrong]);
+    const spin = (cells) => (at < 5 ? cells : rng.pick(turns(cells)));
+    return {
+        say: 'Which piece fits in the hole?', size: [w * 0.8 + 1.4, h * 0.8 + 0.6], gap: 2.1, right: options.indexOf(hole),
+        draw: (g) => {
+            Kit.add(g, Kit.box(w * 0.8 + 0.4, 0.12, h * 0.8 + 0.4, 0.05), 0x17305c, [0, 0.02, 0]);
+            for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
+                if (!hole.some((c) => c[0] === x && c[1] === y)) Kit.add(g, Kit.box(0.78, 0.5, 0.78, 0.07), COLORS.yellow, [(x - (w - 1) / 2) * 0.8, 0.3, (y - (h - 1) / 2) * 0.8]);
+            }
+        },
+        choices: options.map((cells) => piece(spin(cells), color))
+    };
+}
+
+// ---------- Grid: every picture once in each row and column ----------
+function gridQuestion(rng, at) {
+    const n = at < 5 ? 3 : 4;
+    const pics = Quiz.things(rng, n, at % 2 ? 'solid' : 'toy');
+    const [rows, cols] = [rng.shuffle([...Array(n).keys()]), rng.shuffle([...Array(n).keys()])];
+    const cell = (x, y) => (rows[y] + cols[x]) % n;
+    const ask = [rng.int(n), rng.int(n)];
+    // Other empty places never share a row or column with the question, so one look is enough
+    const blank = new Set();
+    for (let i = 0; i < Math.floor(at / 2); i++) {
+        const [x, y] = [rng.int(n), rng.int(n)];
+        if (x !== ask[0] && (y !== ask[1])) blank.add(`${x},${y}`);
+    }
+    const options = rng.shuffle([...Array(n).keys()]);
+    return {
+        say: 'Every row has each picture once. What is missing?', size: [n * 1.05 + 0.6, n * 1.02 + 0.3], gap: n === 4 ? 1.35 : 1.5,
+        draw: (g) => {
+            for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+                const seat = Kit.group(g, (x - (n - 1) / 2) * 1.05, 0, (y - (n - 1) / 2) * 1.02);
+                Kit.add(seat, Kit.box(0.98, 0.1, 0.96, 0.045), (x + y) % 2 ? 0xffffff : 0xfff1c9, [0, 0.04, 0]);
+                if (x === ask[0] && y === ask[1]) Quiz.mark(seat, 0.8);
+                else if (!blank.has(`${x},${y}`)) {
+                    const t = Quiz.toyOf(pics[cell(x, y)]);
+                    t.position.y = 0.09;
+                    t.scale.setScalar(0.72);
+                    seat.add(t);
+                }
+            }
+        },
+        choices: options.map((i) => Quiz.toyOf(pics[i])), right: options.indexOf(cell(...ask))
+    };
+}
+
+// ---------- Chess friends: move the piece to the star ----------
+const LINES = { rook: [[1, 0], [-1, 0], [0, 1], [0, -1]], bishop: [[1, 1], [1, -1], [-1, 1], [-1, -1]] };
+LINES.queen = [...LINES.rook, ...LINES.bishop];
+const LEAPS = { king: LINES.queen, knight: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]] };
+const LESSONS = [
+    ['rook', 1, 0, 'The castle goes straight. Catch the star!'], ['bishop', 1, 0, 'The bishop goes corner to corner!'], ['king', 2, 0, 'The king takes one small step!'],
+    ['queen', 1, 0, 'The queen goes everywhere!'], ['knight', 1, 0, 'The horse jumps two and one!'], ['rook', 2, 3, 'Go around the trees with the castle!'],
+    ['bishop', 2, 3, 'Go around the trees with the bishop!'], ['knight', 2, 2, 'Two horse jumps to the star!'], ['queen', 2, 5, 'Help the queen go around!'], ['knight', 3, 3, 'Three horse jumps!']
+];
+function reach(kind, [x, y], n, trees) {
+    const ok = (a, b) => a >= 0 && b >= 0 && a < n && b < n && !trees.has(`${a},${b}`);
+    if (LEAPS[kind]) return LEAPS[kind].map(([dx, dy]) => [x + dx, y + dy]).filter(([a, b]) => ok(a, b));
+    const out = [];
+    for (const [dx, dy] of LINES[kind]) for (let i = 1; ok(x + dx * i, y + dy * i); i++) out.push([x + dx * i, y + dy * i]);
+    return out;
+}
+function movesNeeded(kind, from, goal, n, trees) {
+    const seen = new Map([[String(from), 0]]);
+    const queue = [from];
+    while (queue.length) {
+        const at = queue.shift();
+        if (String(at) === String(goal)) return seen.get(String(at));
+        for (const next of reach(kind, at, n, trees)) if (!seen.has(String(next))) { seen.set(String(next), seen.get(String(at)) + 1); queue.push(next); }
+    }
+    return -1;
+}
+let chessDebug = null;
+function chess(rng, at) {
+    const [kind, needed, treeCount, say] = LESSONS[at];
+    const n = at < 5 ? 4 : 5;
+    let from, goal, trees;
+    do {
+        const all = rng.shuffle([...Array(n * n).keys()]).map((c) => [c % n, Math.floor(c / n)]);
+        [from, goal] = all;
+        trees = new Set(all.slice(2, 2 + treeCount).map(String));
+    } while (movesNeeded(kind, from, goal, n, trees) !== needed);
+    const spot = ([x, y]) => [x - (n - 1) / 2, 0.06, y - (n - 1) / 2];
+    Kit.island(n + 0.7, n + 0.7, 0x9a6b45, 0x7a5030);
+    const hero = Kit.chessman(kind, COLORS.blue, world);
+    hero.position.set(...spot(from));
+    hero.scale.setScalar(0.85);
+    const star = Kit.group(world, ...spot(goal));
+    Kit.add(star, Kit.starGeo(), COLORS.yellow, [0, 0.5, 0], [0, 0, 0], 0.72);
+    Kit.idle((t) => { star.rotation.y = t * 2; });
+    trees.forEach((k) => { const t = Kit.toy('tree', undefined, world); t.position.set(...spot(k.split(',').map(Number))); t.scale.setScalar(0.85); });
+    Kit.view(n + 0.9, n * 0.9 + 1.3, [0, 0.2, 0], 0.85);
+    Kit.say(say);
+    return new Promise((resolve) => {
+        let place = from;
+        let moves = 0;
+        let wrong = 0;
+        let busy = false;
+        let dots = Kit.group(world);
+        const showDots = () => {
+            world.remove(dots);
+            dots = Kit.group(world);
+            if (at < 5 || wrong > 1) reach(kind, place, n, trees).forEach((c) => { const [x, y, z] = spot(c); Kit.add(dots, Kit.tube(0.15, 0.15, 0.05), COLORS.green, [x, y + 0.03, z]); });
+        };
+        const go = async (x, y, tile) => {
+            if (busy || (x === place[0] && y === place[1])) return;
+            busy = true;
+            if (!reach(kind, place, n, trees).some((c) => c[0] === x && c[1] === y)) {
+                wrong += 1;
+                Kit.sound('oops');
+                if (tile) await Kit.shake(tile, 0.06);
+                showDots();
+                busy = false;
+                return;
+            }
+            place = [x, y];
+            moves += 1;
+            const [px, , pz] = spot(place);
+            Kit.sound('step');
+            Kit.hop(hero, kind === 'knight' ? 1 : 0.3, 380);
+            await Kit.to(hero.position, { x: px, z: pz }, 380, 'both');
+            hero.position.y = 0.06;
+            showDots();
+            busy = String(place) === String(goal);
+            if (busy) {
+                world.remove(star);
+                Kit.sound('good');
+                await Kit.hop(hero, 0.6, 450);
+                resolve(Math.max(0, moves - needed) + Math.max(0, wrong - 1));
+            }
+        };
+        for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+            const [px, , pz] = spot([x, y]);
+            const tile = Kit.add(world, Kit.box(0.98, 0.14, 0.98, 0.04), (x + y) % 2 ? 0xd9a066 : 0xffefd2, [px, 0, pz]);
+            Kit.touch(tile, { tap: () => go(x, y, tile) });
+        }
+        showDots();
+        chessDebug = () => {
+            const next = reach(kind, place, n, trees).sort((a, b) => movesNeeded(kind, a, goal, n, trees) - movesNeeded(kind, b, goal, n, trees)).find((c) => movesNeeded(kind, c, goal, n, trees) >= 0);
+            if (next) go(...next);
+        };
+    });
+}
+
+Kit.start({
+    title: 'Puzzles', gesture: 'tap', sky: ['#8f9bff', '#ffe9f4'],
+    groups: [['🧶', 'Patterns'], ['🔍', 'Odd one out'], ['🧩', 'Fit'], ['🍱', 'Picture grid'], ['♟️', 'Chess friends']].map(([icon, name]) => ({ icon, name, count: 10 })),
+    start
+});
+</script>
+</body>
+</html>

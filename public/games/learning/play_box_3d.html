@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Play Box 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script src="/assets/js/toy-quiz.js"></script>
+<script>
+// Six gentle table games for small hands: shadows, sorting, beads, mazes, counting and clocks.
+const { COLORS, world } = Kit;
+
+async function start(group, at, index) {
+    let misses = 0;
+    const rounds = [1, 1, 1, 1, 3, 3][group];
+    for (let round = 0; round < rounds; round++) {
+        Kit.clear();
+        const rng = Kit.random(index * 71 + round * 7 + 3);
+        misses += await [shadows, sorting, beads, mouse, (r, a) => Quiz.ask(Quiz.count(r, a * 2)), clocks][group](rng, at);
+    }
+    Kit.done(Kit.starsFor(misses));
+}
+
+// Toys to drag and places to put them. `fits(toy, place)` decides
+function dragGame(toys, places, fits, onPlace) {
+    let misses = 0;
+    let left = toys.length;
+    return new Promise((resolve) => {
+        const put = async (toy, place) => {
+            Kit.untouch(toy.g);
+            Kit.sound('good');
+            await onPlace(toy, place);
+            left -= 1;
+            if (!left) { await Kit.wait(350); resolve(misses); }
+        };
+        toys.forEach((toy) => {
+            Kit.idle((t) => { if (!toy.held && !toy.placed) toy.t.rotation.z = Math.sin(t * 2 + toy.home.x) * 0.05; });
+            Kit.touch(toy.g, {
+                grab: () => { toy.held = true; Kit.sound('tap'); },
+                tap: () => { toy.held = false; Kit.hop(toy.g, 0.3); },
+                drag: (p) => {
+                    toy.held = false;
+                    const place = places.filter((q) => !q.full).sort((a, b) => a.at.distanceTo(p) - b.at.distanceTo(p))[0];
+                    if (place && place.at.distanceTo(p) < place.reach) {
+                        if (fits(toy, place)) { toy.placed = true; put(toy, place); return; }
+                        misses += 1;
+                        Kit.sound('oops');
+                    }
+                    Kit.to(toy.g.position, toy.home, 320);
+                }
+            }, 0.6);
+        });
+        Kit.debug.solve = async () => {
+            for (const toy of toys) {
+                if (toy.placed) continue;
+                toy.placed = true;
+                await put(toy, places.find((q) => !q.full && fits(toy, q)));
+            }
+        };
+    });
+}
+function dragToy(name, x, z, color, size = 1) {
+    const g = Kit.group(world, x, 0, z);
+    const t = Kit.toy(name, color, g);
+    t.scale.setScalar(size);
+    Kit.grow(g);
+    return { g, t, name, color, home: { x, y: 0, z } };
+}
+
+// ---------- Shadows ----------
+function shadows(rng, at) {
+    const n = [3, 3, 4, 4, 5][at];
+    // Later shadows look more alike
+    const pool = at < 3 ? [...Kit.KINDS.fruit.slice(0, 5), 'car', 'plane', 'rabbit', 'fish', 'star', 'cup', 'tree', 'hat'] : [...Kit.KINDS.animal];
+    const names = rng.shuffle(pool).slice(0, n);
+    const gap = 1.45;
+    const w = n * gap;
+    Kit.island(w + 0.8, 4.6, 0xffe2b0, 0xe0a45c);
+    Kit.add(world, Kit.box(w + 0.4, 1.9, 0.2, 0.08), new Kit.T.MeshBasicMaterial({ color: 0xfff8e6 }), [0, 0.95, -2]);
+    Kit.view(w + 0.9, 5, [0, 0.5, 0], 0.55);
+    Kit.say('Put each toy on its shadow!');
+    const places = rng.shuffle(names).map((name, i) => {
+        const x = (i - (n - 1) / 2) * gap;
+        const s = Kit.shadowOf(Kit.toy(name, undefined, world));
+        s.position.set(x, 0.02, -1.5);
+        s.scale.set(1.2, 1.2, 0.25);
+        s.traverse((m) => { m.castShadow = false; });
+        return { name, s, at: new Kit.T.Vector3(x, 0.6, -1.4), reach: 1.15 };
+    });
+    const toys = names.map((name, i) => dragToy(name, (i - (n - 1) / 2) * gap, 1.3, undefined, 1.1));
+    return dragGame(toys, places, (t, p) => t.name === p.name, async (toy, place) => {
+        place.full = true;
+        await Kit.to(toy.g.position, { x: place.at.x, y: 0, z: -1.35 }, 220);
+        place.s.visible = false;
+        await Kit.hop(toy.g, 0.35);
+    });
+}
+
+// ---------- Sorting ----------
+function sorting(rng, at) {
+    const byColor = at % 2 === 0;
+    const n = at < 2 ? 2 : 3;
+    const each = at < 3 ? 2 : 3;
+    const bins = byColor ? rng.shuffle(['red', 'blue', 'yellow', 'green']).slice(0, n) : rng.shuffle(Object.keys(Kit.KINDS)).slice(0, n);
+    const list = rng.shuffle(bins.flatMap((bin) => (byColor
+        ? rng.shuffle(['car', 'hat', 'cup', 'star', 'heart', 'cube', 'flower']).slice(0, each).map((name) => ({ name, bin, color: COLORS[bin] }))
+        : rng.shuffle(Kit.KINDS[bin]).slice(0, each).map((name) => ({ name, bin })))));
+    const perRow = Math.min(list.length, window.innerWidth < window.innerHeight ? 3 : 6);
+    const rows = Math.ceil(list.length / perRow);
+    const w = Math.max(n * 1.95, perRow * 1.15) + 0.4;
+    const deep = 2.2 + rows * 1.2;
+    Kit.island(w + 0.4, deep + 0.4, 0xd6ecff, 0x7fb4e0);
+    Kit.view(w + 0.4, deep * 0.8 + 1.4, [0, 0.4, 0], 0.75);
+    Kit.say(byColor ? 'Sort the toys by colour!' : 'Which ones go together? Sort them!');
+    const z = -deep / 2 + 0.95;
+    const places = bins.map((bin, i) => {
+        const x = (i - (n - 1) / 2) * 1.95;
+        const color = byColor ? COLORS[bin] : [COLORS.orange, COLORS.purple, COLORS.green][i];
+        const g = Kit.group(world, x, 0, z);
+        Kit.add(g, Kit.box(1.7, 0.12, 1.3, 0.05), color, [0, 0.06, 0]);
+        [[0, 0.65, 1.7, 0.12], [0, -0.65, 1.7, 0.12]].forEach(([bx, bz, bw, bd]) => Kit.add(g, Kit.box(bw, 0.42, bd, 0.05), color, [bx, 0.22, bz]));
+        [-0.8, 0.8].forEach((bx) => Kit.add(g, Kit.box(0.12, 0.42, 1.3, 0.05), color, [bx, 0.22, 0]));
+        if (!byColor) {
+            // A picture on the front shows what belongs here
+            const sign = Kit.toy({ animal: 'cat', fruit: 'apple', vehicle: 'car' }[bin], undefined, g);
+            sign.position.set(0, 0.05, 0.75);
+            sign.scale.setScalar(0.5);
+        }
+        return { bin, g, at: new Kit.T.Vector3(x, 0.6, z), reach: 1.25, count: 0 };
+    });
+    const toys = list.map((item, i) => {
+        const row = Math.floor(i / perRow);
+        const inRow = Math.min(perRow, list.length - row * perRow);
+        return Object.assign(dragToy(item.name, ((i % perRow) - (inRow - 1) / 2) * 1.15, deep / 2 - 0.6 - (rows - 1 - row) * 1.2, item.color, 0.9), { bin: item.bin });
+    });
+    return dragGame(toys, places, (t, p) => t.bin === p.bin, async (toy, place) => {
+        const slot = place.count++;
+        await Kit.to(toy.g.position, { x: place.at.x + (slot - (each - 1) / 2) * 0.5, y: 0.75, z: place.at.z - 0.05 }, 200);
+        Kit.to(toy.g.scale, { x: 0.62, y: 0.62, z: 0.62 }, 200);
+        await Kit.to(toy.g.position, { y: 0.12 }, 200);
+    });
+}
+
+// ---------- Beads ----------
+function beads(rng, at) {
+    const unit = ['AB', 'AAB', 'ABC', 'ABBC', 'AABCB'][at];
+    const kinds = [...new Set(unit)].length;
+    const colors = rng.shuffle([COLORS.red, COLORS.blue, COLORS.yellow, COLORS.green, COLORS.purple, COLORS.pink]).slice(0, kinds + (at > 1 ? 1 : 0));
+    const forms = rng.shuffle([Kit.ball(0.34), Kit.box(0.58, 0.58, 0.58, 0.09), Kit.tube(0.34, 0.34, 0.5), Kit.tube(0.38, 0.38, 0.5, 6)]);
+    const n = Math.min(12, unit.length * 2 + 3 + (at > 2 ? 1 : 0));
+    const given = unit.length * 2 - (at === 0 ? 0 : at > 3 ? 1 : 0);
+    const want = Array.from({ length: n }, (_, i) => 'ABC'.indexOf(unit[i % unit.length]));
+    const half = Math.ceil(n / 2);
+    const narrow = window.innerWidth < window.innerHeight;
+    // The string hangs in one line, or in two on a tall screen
+    const spot = (i) => (narrow
+        ? [((i < half ? i : n - 1 - i) - (half - 1) / 2) * 0.72, 0.4, i < half ? -1.9 : -0.9]
+        : [(i - (n - 1) / 2) * 0.7, 0.4 + 0.12 * Math.cos((i / (n - 1) - 0.5) * 5), -1.1]);
+    const w = Math.max((narrow ? half : n) * 0.72, colors.length * 1.5) + 0.5;
+    Kit.island(w + 0.4, 4.9, 0xffd9ec, 0xe28fb8);
+    Kit.view(w + 0.4, 4.8, [0, 0.3, 0], 0.8);
+    Kit.say('Which bead comes next?');
+    const bead = (kind, parent) => { const g = Kit.group(parent); Kit.add(g, forms[kind], colors[kind]); return g; };
+    for (let i = 0; i < n; i++) {
+        const [x, y, z] = spot(i);
+        Kit.add(world, Kit.ball(0.09), 0xffffff, [x, y, z]);
+        if (i && !(narrow && i === half)) { const [px, py] = spot(i - 1); Kit.add(world, Kit.tube(0.03, 0.03, 0.75), 0x9a5b2e, [(x + px) / 2, (y + py) / 2, z], [0, 0, Math.PI / 2]); }
+        if (i < given) { const b = bead(want[i], world); b.position.set(x, y, z); Kit.grow(b, 1, i * 50); }
+    }
+    let next = given;
+    let misses = 0;
+    let busy = false;
+    const arrow = Kit.add(world, Kit.cone(0.16, 0.3, 14), COLORS.orange, [0, 0, 0], [Math.PI, 0, 0]);
+    Kit.idle((t) => { if (next < n) { const [x, y, z] = spot(next); arrow.position.set(x, y + 0.75 + Math.sin(t * 4) * 0.08, z); } });
+    return new Promise((resolve) => {
+        const bowls = colors.map((c, kind) => {
+            const g = Kit.group(world, (kind - (colors.length - 1) / 2) * 1.5, 0, 1.35);
+            Kit.add(g, Kit.tube(0.62, 0.45, 0.3, 28), 0xffffff, [0, 0.15, 0]);
+            const b = bead(kind, g);
+            b.position.y = 0.55;
+            b.scale.setScalar(1.25);
+            const tap = async () => {
+                if (busy || next >= n) return;
+                busy = true;
+                if (kind !== want[next]) {
+                    misses += 1;
+                    Kit.sound('oops');
+                    await Kit.shake(b);
+                } else {
+                    const flying = bead(kind, world);
+                    flying.position.set(g.position.x, 0.6, 1.35);
+                    const [x, y, z] = spot(next);
+                    Kit.sound('place');
+                    Kit.to(flying.position, { x, z }, 330, 'both');
+                    await Kit.to(flying.position, { y: 1.6 }, 165);
+                    await Kit.to(flying.position, { y }, 165, 'line');
+                    next += 1;
+                    if (next === n) { arrow.visible = false; await Kit.wait(300); resolve(Math.ceil(misses / 2)); }
+                }
+                busy = false;
+            };
+            Kit.touch(g, { tap }, 0.65);
+            return tap;
+        });
+        Kit.debug.solve = async () => { while (next < n) await bowls[want[next]](); };
+    });
+}
+
+// ---------- Maze ----------
+async function mouse(rng, at) {
+    const [hero, goal] = [['rabbit', 'carrot'], ['bee', 'flower'], ['dog', 'bone'], ['pig', 'apple'], ['car', 'house']][at];
+    const size = [3, 3, 4, 5, 5][at];
+    const wide = window.innerWidth > window.innerHeight;
+    Kit.say(`Help the ${hero} find the ${goal}!`);
+    const { misses } = await Kit.maze({ w: size + (wide ? 2 : 0), h: size + (wide ? 0 : 1), seed: rng.int(1e6), extra: at > 2 ? 0 : 1, hero: Kit.toy(hero), goal: Kit.toy(goal), colors: [[0xffe2b0, 0xff8a3d], [0xc6f0d0, 0x4cbf62], [0xd8ecff, 0x35a7f2], [0xffd9ec, 0xff6fae], [0xe3dcff, 0x9a68f5]][at] });
+    return misses;
+}
+
+// ---------- Clocks ----------
+const WORDS = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const words = (h, half) => (half ? `half past ${WORDS[h]}` : `${WORDS[h]} o’clock`);
+function clock(h, half, size = 1) {
+    const g = Kit.group();
+    const c = Kit.group(g, 0, size, 0);
+    c.scale.setScalar(size);
+    Kit.add(c, Kit.tube(1, 1, 0.2, 40), COLORS.blue, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    Kit.add(c, Kit.tube(0.88, 0.88, 0.22, 40), 0xffffff, [0, 0, 0.01], [Math.PI / 2, 0, 0]);
+    for (let i = 1; i <= 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        Kit.label(c, i, 0.24, '#17305c', [Math.sin(a) * 0.71, Math.cos(a) * 0.71, 0.13]);
+    }
+    const hand = (angle, length, wide, color, z) => {
+        const p = Kit.group(c, 0, 0, z);
+        p.rotation.z = -angle;
+        Kit.add(p, Kit.box(wide, length, 0.04, 0.018), color, [0, length / 2 - 0.05, 0]);
+    };
+    hand(((h % 12) + (half ? 0.5 : 0)) * (Math.PI / 6), 0.42, 0.11, COLORS.red, 0.16);
+    hand(half ? Math.PI : 0, 0.62, 0.07, 0x17305c, 0.2);
+    Kit.add(c, Kit.ball(0.07), COLORS.yellow, [0, 0, 0.22]);
+    return g;
+}
+function clocks(rng, at) {
+    const half = at > 1 && rng.next() < 0.5;
+    const hours = rng.shuffle([...Array(12).keys()].map((h) => h + 1)).slice(0, 3);
+    const right = rng.int(3);
+    const digits = (h) => `${h}:${half ? '30' : '00'}`;
+    if (at % 2) {
+        return Quiz.ask({
+            say: `Which clock says ${words(hours[right], half)}?`, gap: 1.8, choiceSize: 1, right,
+            draw: (g) => { const c = Quiz.card(digits(hours[right]), COLORS.yellow); c.scale.setScalar(1.3); g.add(c); }, size: [5, 2.4],
+            choices: hours.map((h) => clock(h, half, 0.72))
+        });
+    }
+    return Quiz.ask({
+        say: 'What time is it?', gap: 2.05, choiceSize: 0.76, right, after: `${words(hours[right], half)}!`,
+        draw: (g) => { const c = clock(hours[right], half, 1.35); c.rotation.x = -0.35; g.add(c); }, size: [5, 3.6],
+        choices: hours.map((h) => Quiz.card(digits(h)))
+    });
+}
+
+Kit.start({
+    title: 'Play Box', gesture: 'drag', sky: ['#ffd36b', '#fff6e0'],
+    groups: [['👤', 'Shadows'], ['🧺', 'Sorting'], ['📿', 'Beads'], ['🌀', 'Mazes'], ['🔢', 'Counting'], ['🕒', 'Clocks']].map(([icon, name]) => ({ icon, name, count: 5 })),
+    start
+});
+</script>
+</body>
+</html>

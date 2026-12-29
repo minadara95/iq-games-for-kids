@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Rolly Maze 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// A round friend rolls through a side-on maze. Toys clear the way:
+// push crates, eat cookies, melt ice with fire, float with a balloon.
+const LEVELS = [
+    [
+        '###########/#....k#...#/#....S..kk#/#.##.######/#..#.k...k#/######.####/#..#...#..#/#.#...G.#.#/###########',
+        '###########/#k.....kS.#/#######.#.#/#...##...##/#......k..#/########.##/#....Gk...#/###########',
+        '###########/#.k......##/#......#S.#/##.######.#/#k...k....#/####k######/#...G...k.#/#.#.##..#.#/###########',
+        '#########/#...S...#/######.##/#...#...#/##.G.kk.#/#########',
+        '###########/#S........#/####.######/#...k.....#/#####..####/#......k#.#/#..G......#/######.####/#....#..#.#/#.......#.#/###########',
+        '###########/#k.....k..#/##.########/#..k.S....#/#.#####.###/#k...#....#/#k....#...#/#.##.######/#.#.....Gk#/###########',
+        '##########/###S....##/#.#####.##/#...##...#/#.#.k....#/##.#.#####/#k..k..G.#/##########',
+        '###########/#....#S...#/#########.#/#.k...#...#/#k........#/##.########/#.k....G..#/########.##/#.....#.#.#/#..k......#/###########',
+    ],
+    [
+        '#########/#...Sc..#/######k.#/#kc###G.#/#####.###/#########',
+        '##########/#...##...#/#...#...S#/#.####.###/#k.......#/#######.##/##.G..c..#/#####.####/##########',
+        '##########/#..c.....#/#..S.....#/####.#####/#......c.#/#..#..c#c#/##..######/#..G.#...#/#####k####/##########',
+        '###########/#.Sc....c.#/#####.###.#/#.........#/#.........#/##.########/#.........#/#..#..c.c.#/#.##.######/#....G..#.#/##.########/###########',
+        '##########/#.....#..#/#......S.#/##.#######/#......k.#/######.###/#..c....##/##G#######/##########',
+        '#########/#.....c##/#.....Sk#/###.#####/#....#..#/#G....###/##.######/#########',
+        '###########/#..##.#...#/#.#Sc.....#/#.#######.#/#..#...#..#/##........#/##.########/#......k..#/#####G#####/###########',
+        '###########/##....cS..#/#.....c#..#/##..#######/#.........#/#######.###/#.........#/#.#########/#....#....#/#...G..#..#/###########',
+    ],
+    [
+        '#########/#.i#..###/#...Sf..#/#######.#/#....#..#/##..G...#/###.#####/#########',
+        '###########/#S.......##/#####.#####/#..#i...#.#/#.........#/####.######/#.#.....i.#/#.........#/#####.#####/#......#..#/#.....f..##/##.###G####/###########',
+        '##########/#.###....#/#f.S.....#/########.#/#.f...f..#/####..####/#G....i..#/#######.##/##########',
+        '##########/#......i.#/#S..f....#/########.#/#........#/#i..f....#/###.######/#........#/#........#/##G#.#####/##########',
+        '###########/#iSf......#/#######.#.#/#.....f...#/#######..##/#.........#/####..#####/#.........#/#if..G#...#/######.#.##/###########',
+        '##########/#..#.....#/#......fS#/#.########/#.......i#/#........#/######.###/#.#..G..##/##########',
+        '##########/#..#..Sf.#/########.#/#........#/#fi.f....#/##.#######/#......#.#/#......G.#/####.#####/##########',
+        '###########/###.i.#..##/#.i...S..f#/###.#######/#....f..#.#/#.####.####/#.........#/#....f..G.#/######.####/##...f....#/###.#######/###########',
+    ],
+    [
+        '##########/#....#.#.#/#.S......#/#.########/#.##.#...#/#....oGo##/##########',
+        '###########/#...#.....#/#...#.G#..#/##.##.#####/#......#..#/##..S.o.oo#/###########',
+        '##########/#.......##/#..#...oS#/#.##.#####/#...#.o..#/#.G......#/##########',
+        '###########/#..#......#/#Go.......#/###.#######/#..k.kk...#/#..#..Sok.#/###########',
+        '##########/#...k.##.#/#.....G.o#/###.######/#..o.#...#/#..#.oS..#/##########',
+        '###########/#......#..#/#...G.....#/###.#######/#.....#...#/#k.#..oo.S#/###########',
+        '##########/#k.##...##/#.#..So..#/######.#.#/#k...##..#/##G...o..#/##########',
+        '###########/#o.....#..#/#...o..okG#/##.#####.##/#.........#/#.So....#.#/###########',
+    ],
+    [
+        '#########/#.##....#/#.Sok...#/####.##.#/#.##....#/#.c.##.G#/#########',
+        '###########/##.....#S.#/#.......#.#/##.######.#/##.......k#/#.........#/########.##/#k#.G..o..#/##.##.#####/#.#..#...##/#.........#/#####.#####/###########',
+        '##########/#.o.o.kS.#/####..####/#........#/#........#/#######.##/#G..o....#/#####o####/##########',
+        '##########/#..o.S..c#/###.######/#.....#..#/#####.##.#/##..#.#..#/#G.c.....#/##.####.##/##########',
+        '###########/#c....So..#/#########.#/##.#......#/#.....f..i#/###.#######/#.k......##/###.#####.#/##........#/#...G.....#/#######.###/###########',
+        '##########/#..So.c..#/########.#/#...#....#/#c.......#/##.#######/#f.G.....#/#####.####/##########',
+        '###########/#...#.....#/#.S...#...#/###.#######/#.....o.c.#/#########.#/#.#....o..#/#.........#/##.########/#..G......#/#####.##c##/###########',
+        '###########/##......S.#/##.########/#.........#/########.##/##...i....#/#.........#/#.#########/#..kc..#..#/#####G#f###/###########',
+    ],
+];
+
+// ---------- Rules (no drawing here) ----------
+// Map letters: # wall  S start  G goal  c crate  k cookie  i ice  f fire  o balloon
+function readMap(rows) {
+    const w = rows[0].length;
+    const walls = new Set();
+    const state = { ball: 0, up: false, items: {} };
+    let goal = 0;
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+        const p = y * w + x;
+        if (ch === '#') walls.add(p);
+        else if (ch === 'S') state.ball = p;
+        else if (ch === 'G') goal = p;
+        else if (ch !== '.') state.items[p] = ch;
+    }));
+    return { w, h: rows.length, walls, goal, state };
+}
+
+// Returns the list of moments after an action, or null when nothing can happen.
+// `banned` lets the level maker check that a toy is really needed.
+function act(map, before, action, banned = '') {
+    const { w, walls, goal } = map;
+    const s = { ball: before.ball, up: before.up, items: { ...before.items } };
+    const moments = [];
+    const snap = (event) => moments.push({ ball: s.ball, up: s.up, items: { ...s.items }, event });
+    const free = (p) => !walls.has(p) && !s.items[p] && p !== goal;
+    const enter = (p) => {
+        let event = 'roll';
+        if (s.items[p] === 'k') { delete s.items[p]; event = 'eat'; }
+        if (s.items[p] === 'o') { delete s.items[p]; s.up = true; event = 'balloon'; }
+        s.ball = p;
+        snap(event);
+    };
+    if (action === 'D') {
+        const below = s.ball + w;
+        if (s.up) { s.up = false; snap('pop'); }
+        else if (s.items[below] === 'k' && !banned.includes('k')) enter(below);
+        else return null;
+    } else {
+        const d = action === 'L' ? -1 : 1;
+        const next = s.ball + d;
+        const item = s.items[next];
+        if (walls.has(next) || item === 'i' || (item && banned.includes(item))) return null;
+        if (item === 'c' || item === 'f') {
+            if (!free(next + d)) return null;
+            delete s.items[next];
+            s.items[next + d] = item;
+        }
+        enter(next);
+    }
+    for (let guard = 0; guard < 60 && s.ball !== goal; guard++) {
+        const melted = Object.keys(s.items).map(Number).filter((p) => s.items[p] === 'i' && [1, -1, w, -w].some((d) => s.items[p + d] === 'f'));
+        if (melted.length) { melted.forEach((p) => delete s.items[p]); snap('melt'); continue; }
+        const falling = Object.keys(s.items).map(Number).sort((a, b) => b - a).filter((p) => 'cf'.includes(s.items[p]) && free(p + w) && p + w !== s.ball);
+        if (falling.length) { falling.forEach((p) => { s.items[p + w] = s.items[p]; delete s.items[p]; }); snap('drop'); continue; }
+        const next = s.ball + (s.up ? -w : w);
+        if (walls.has(next) || (s.items[next] && s.items[next] !== 'o')) break;
+        enter(next);
+        moments[moments.length - 1].event = moments[moments.length - 1].event === 'roll' ? 'fall' : moments[moments.length - 1].event;
+    }
+    return moments;
+}
+
+function solve(map, from = map.state, banned = '', limit = 30000) {
+    const id = (s) => `${s.ball}${s.up ? '^' : ''}|${Object.keys(s.items).map((p) => p + s.items[p]).join()}`;
+    const seen = new Set([id(from)]);
+    let layer = [{ s: from, path: '' }];
+    while (layer.length && seen.size < limit) {
+        const next = [];
+        for (const { s, path } of layer) {
+            for (const a of 'LRD') {
+                const moments = act(map, s, a, banned);
+                if (!moments) continue;
+                const end = moments[moments.length - 1];
+                if (end.ball === map.goal) return path + a;
+                const key = id(end);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                next.push({ s: end, path: path + a });
+            }
+        }
+        layer = next;
+    }
+    return null;
+}
+
+// ---------- Stage ----------
+const THEMES = [
+    { wall: 0x5cc46f, back: 0xd9f6c8 },
+    { wall: 0xe89b4c, back: 0xffeccb },
+    { wall: 0x5aa9e6, back: 0xd8f0ff },
+    { wall: 0xb07be8, back: 0xeee0ff },
+    { wall: 0xef7fa8, back: 0xffe2ec }
+];
+let map, state, past, hero, toys, busy, hinted, best, token = 0;
+const place = (p) => ({ x: (p % map.w) - (map.w - 1) / 2, y: (map.h - 1) / 2 - Math.floor(p / map.w) });
+
+function makeToy(kind) {
+    const g = Kit.group(Kit.world);
+    if (kind === 'c') {
+        Kit.add(g, Kit.box(0.9, 0.9, 0.8, 0.07), 0xc98246, [0, 0, 0]);
+        [-1, 1].forEach((s) => {
+            Kit.add(g, Kit.box(0.14, 0.92, 0.84, 0.04), 0x9a5b2e, [s * 0.34, 0, 0]);
+            Kit.add(g, Kit.box(0.92, 0.14, 0.84, 0.04), 0x9a5b2e, [0, s * 0.34, 0]);
+        });
+    } else if (kind === 'k') {
+        Kit.add(g, Kit.tube(0.44, 0.44, 0.3, 24), 0xe2a95f, [0, 0, 0], [Math.PI / 2, 0, 0]);
+        [[0.15, 0.17], [-0.2, 0.08], [0.02, -0.2], [0.24, -0.1], [-0.12, 0.26]].forEach(([x, y]) => Kit.add(g, Kit.ball(0.065), 0x6b3a1c, [x, y, 0.15]));
+    } else if (kind === 'i') {
+        Kit.add(g, Kit.box(0.94, 0.94, 0.8, 0.1), Kit.mat(0xa9e6ff, { transparent: true, opacity: 0.75, roughness: 0.1 }));
+        Kit.add(g, Kit.box(0.4, 0.08, 0.05, 0.02), 0xffffff, [-0.15, 0.22, 0.4], [0, 0, 0.7]);
+    } else if (kind === 'f') {
+        Kit.add(g, Kit.tube(0.36, 0.28, 0.34, 12), 0x5b6b8c, [0, -0.3, 0]);
+        const flame = Kit.group(g, 0, -0.14, 0);
+        Kit.add(flame, Kit.cone(0.27, 0.62, 14), 0xff7a2e, [0, 0.26, 0]);
+        Kit.add(flame, Kit.cone(0.15, 0.4, 12), 0xffe25c, [0, 0.18, 0.13]);
+        Kit.idle((t) => { flame.scale.set(1 + Math.sin(t * 11) * 0.06, 1 + Math.sin(t * 9) * 0.1, 1); });
+    } else {
+        Kit.add(g, Kit.ball(0.33), 0xff5f8f, [0, 0.08, 0], [0, 0, 0], [1, 1.15, 1]);
+        Kit.add(g, Kit.cone(0.07, 0.1, 8), 0xff5f8f, [0, -0.32, 0]);
+        Kit.add(g, Kit.ball(0.07), 0xffffff, [-0.13, 0.24, 0.27]);
+        const phase = Math.random() * 6;
+        Kit.idle((t) => { g.children.forEach((m) => { m.position.z = 0.02 * Math.sin(t * 3 + phase) + (m.geometry === Kit.ball(0.07) ? 0.27 : 0); }); });
+    }
+    return g;
+}
+
+function makeHero(color) {
+    const g = Kit.group(Kit.world);
+    const body = Kit.group(g);
+    Kit.add(body, Kit.ball(0.44), color);
+    Kit.add(body, Kit.ring(0.43, 0.045), 0xffffff, [0, 0, -0.02], [0, 0, 0]);
+    Kit.face(g, 0, 0.05, 0.42, 0.95);
+    const balloon = Kit.group(g, 0, 0.42, -0.1);
+    Kit.add(balloon, Kit.tube(0.015, 0.015, 0.3), 0xffffff, [0, 0.12, 0]);
+    Kit.add(balloon, Kit.ball(0.24), 0xff5f8f, [0, 0.4, 0], [0, 0, 0], [1, 1.15, 1]);
+    balloon.visible = false;
+    g.userData = { body, balloon };
+    return g;
+}
+
+function start(chapter, at) {
+    token += 1;
+    map = readMap(LEVELS[chapter][at].split('/'));
+    state = map.state;
+    past = [];
+    busy = false;
+    hinted = 0;
+    best = solve(map).length;
+    const theme = THEMES[chapter];
+    Kit.add(Kit.world, Kit.box(map.w + 0.5, map.h + 0.5, 0.5, 0.2), theme.back, [0, 0, -0.75]).receiveShadow = false;
+    for (let p = 0; p < map.w * map.h; p++) {
+        if (!map.walls.has(p)) continue;
+        const { x, y } = place(p);
+        const shade = (p + Math.floor(p / map.w)) % 2 ? theme.wall : new Kit.T.Color(theme.wall).offsetHSL(0, 0, 0.035).getHex();
+        Kit.add(Kit.world, Kit.box(1, 1, 1, 0.07), shade, [x, y, 0]);
+    }
+    const g = place(map.goal);
+    const door = Kit.group(Kit.world, g.x, g.y, 0);
+    Kit.add(door, Kit.box(0.86, 0.94, 0.16, 0.06), 0x9a5b2e, [0, 0, -0.35]);
+    Kit.add(door, Kit.box(0.64, 0.76, 0.1, 0.04), 0x3a2350, [0, -0.04, -0.24]);
+    const star = Kit.add(door, Kit.starGeo(), Kit.COLORS.yellow, [0, 0, 0.1], [0, 0, 0], 0.62);
+    Kit.idle((t) => { star.rotation.y = t * 1.6; });
+    hero = makeHero([0x35a7f2, 0xffb52e, 0xf2604b, 0x57c84d, 0x9a68f5][chapter]);
+    toys = {};
+    show(state);
+    Kit.setTray(Kit.tools([['↩️', 'Undo', undo], ['🔄', 'Start again', () => Kit.play(Kit.current)], ['💡', 'Hint', hint]]));
+    Kit.view(map.w + 0.4, map.h + 0.4, [0, 0, 0], 0.16);
+    Kit.on({ arrow: move, swipe: move, tap: tapped });
+    Kit.say(['Roll to the star!', 'Push the crates!', 'Fire melts ice!', 'Fly with the balloon! Tap below to pop it.', 'Use all the toys!'][chapter]);
+}
+
+// Puts everything exactly where a state says, without moving it there
+function show(s) {
+    Object.values(toys).forEach((t) => Kit.world.remove(t));
+    toys = {};
+    Object.keys(s.items).forEach((p) => {
+        toys[p] = makeToy(s.items[p]);
+        toys[p].userData.kind = s.items[p];
+        Object.assign(toys[p].position, place(Number(p)));
+    });
+    Object.assign(hero.position, place(s.ball));
+    hero.userData.balloon.visible = s.up;
+}
+
+function tapped(event) {
+    const p = Kit.pointOn(event, 'z', 0.4);
+    if (!p) return;
+    const [dx, dy] = [p.x - hero.position.x, p.y - hero.position.y];
+    move(dy < -0.5 && Math.abs(dx) < 0.6 ? 'D' : Math.abs(dx) < 0.5 && state.up ? 'D' : dx < 0 ? 'L' : 'R');
+}
+
+async function move(action) {
+    if (busy || action === 'U') return;
+    const moments = act(map, state, action);
+    if (!moments) {
+        busy = true;
+        Kit.sound('tap');
+        const home = hero.position.x;
+        await Kit.to(hero.position, { x: home + (action === 'L' ? -0.12 : action === 'R' ? 0.12 : 0) }, 70);
+        await Kit.to(hero.position, { x: home }, 90);
+        busy = false;
+        return;
+    }
+    busy = true;
+    past.push(state);
+    for (const now of moments) {
+        await change(state, now);
+        state = now;
+    }
+    if (state.ball === map.goal) {
+        Kit.say('Yippee!', false);
+        await Kit.to(hero.scale, { x: 0.2, y: 0.2, z: 0.2 }, 260);
+        Kit.done(hinted ? 2 : past.length <= best + 4 ? 3 : 2);
+        return;
+    }
+    busy = false;
+}
+
+// Moves the toys and the hero from one moment to the next
+async function change(old, now) {
+    const speed = now.event === 'fall' || now.event === 'drop' ? 85 : 130;
+    const gone = Object.keys(old.items).filter((p) => now.items[p] !== old.items[p]);
+    const came = Object.keys(now.items).filter((p) => now.items[p] !== old.items[p]);
+    const jobs = [];
+    // Lift every moving toy off the board first, so two that swap places never collide
+    const lifted = gone.map((p) => { const t = toys[p]; delete toys[p]; return { p: Number(p), t }; });
+    came.forEach((p) => {
+        const from = lifted.find((l) => l.t && l.t.userData.kind === now.items[p] && [1, -1, map.w].includes(Number(p) - l.p));
+        if (!from) return;
+        toys[p] = from.t;
+        from.t = null;
+        jobs.push(Kit.to(toys[p].position, place(Number(p)), speed, 'line'));
+    });
+    lifted.filter((l) => l.t).forEach(({ t }) => {
+        jobs.push(Kit.to(t.scale, { x: 0.01, y: 0.01, z: 0.01 }, 170).then(() => Kit.world.remove(t)));
+    });
+    Kit.sound({ eat: 'pop', balloon: 'place', pop: 'pop', melt: 'fizz' }[now.event] || 'step');
+    hero.userData.balloon.visible = now.up;
+    if (now.ball !== old.ball) {
+        const target = place(now.ball);
+        const dx = target.x - hero.position.x;
+        jobs.push(Kit.to(hero.position, target, speed, 'line'));
+        if (dx) jobs.push(Kit.to(hero.userData.body.rotation, { z: hero.userData.body.rotation.z - dx * 2.2 }, speed, 'line'));
+    }
+    await Promise.all(jobs);
+}
+
+function undo() {
+    if (busy || !past.length) return;
+    state = past.pop();
+    Kit.sound('tap');
+    show(state);
+}
+
+// Plays the next right step; if the toys are stuck, goes back to where it still works
+function hint() {
+    if (busy) return;
+    hinted += 1;
+    let path = solve(map, state);
+    while (!path && past.length) {
+        state = past.pop();
+        path = solve(map, state);
+    }
+    show(state);
+    if (path) move(path[0]);
+}
+
+Kit.start({
+    title: 'Rolly', gesture: 'side', keys: 'arrows', sky: ['#7fd0ff', '#e9f9ff'],
+    groups: [['🍪', 'Cookies'], ['📦', 'Crates'], ['🔥', 'Fire and ice'], ['🎈', 'Balloons'], ['🌈', 'All toys']].map(([icon, name]) => ({ icon, name, count: 8 })),
+    start
+});
+</script>
+</body>
+</html>

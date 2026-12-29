@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Wonder Fishing 3D</title>
+  <script src="/assets/vendor/three.min.js"></script>
+  <style>
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #071926;
+      font-family: 'Fredoka', system-ui, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .glass {
+      background: rgba(8, 25, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .btn-3d {
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
+    }
+    .btn-3d:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    .rarity-common { color: #cbd5e1; border-color: rgba(203, 213, 225, 0.35); }
+    .rarity-uncommon { color: #4ade80; border-color: rgba(74, 222, 128, 0.45); }
+    .rarity-rare { color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); }
+    .rarity-epic { color: #c084fc; border-color: rgba(192, 132, 252, 0.55); }
+    .rarity-mythic { color: #fbbf24; border-color: rgba(251, 191, 36, 0.75); }
+
+    @keyframes pulsePop {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+    }
+    .bite-pop {
+      animation: pulsePop 0.45s ease-in-out infinite;
+    }
+
+    /* Custom scrollbar for modals */
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 999px; }
+  </style>
+  <!-- After the styles above, the same order the Tailwind CDN used -->
+  <link rel="stylesheet" href="/assets/vendor/tailwind.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- TOP HUD -->
+  <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 z-20 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-2 hidden">
+    <!-- Left: Level & Goal -->
+    <div class="glass rounded-2xl px-3.5 py-2.5 text-white max-w-xs sm:max-w-sm">
+      <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-sky-300">
+        <span id="hud-level-badge" class="bg-sky-500/30 border border-sky-400/40 px-2 py-0.5 rounded-full">LVL 1</span>
+        <span id="hud-zone-name" class="hud-extra truncate">Emerald Cove</span>
+      </div>
+      <div id="hud-goal-text" class="hud-extra mt-1 text-xs sm:text-sm font-medium text-amber-100">
+        Catch 3 fish &amp; score 250 pts
+      </div>
+      <div class="mt-1.5 flex items-center gap-3 text-xs sm:text-sm font-bold">
+        <span class="text-amber-300">★ <span id="hud-score">0</span>/<span id="hud-target-score">250</span></span>
+        <span class="text-cyan-300">🐟 <span id="hud-count">0</span>/<span id="hud-target-count">3</span></span>
+      </div>
+    </div>
+
+    <!-- Center: Hearts & Timer -->
+    <div class="glass rounded-2xl px-3.5 py-2 text-white flex items-center gap-3">
+      <div id="hud-hearts" class="text-base sm:text-lg tracking-wider">❤️❤️❤️</div>
+      <div class="h-5 w-px bg-white/20"></div>
+      <div id="hud-timer-wrap" class="flex items-center gap-1.5 text-sm sm:text-base font-bold text-emerald-300">
+        <span>⏱️</span>
+        <span id="hud-timer">120s</span>
+      </div>
+    </div>
+
+    <!-- Right: Action Buttons -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <button id="btn-dex" class="btn-3d glass rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-amber-300 hover:bg-white/15">
+        📖 Dex <span id="hud-dex-count">0/20</span>
+      </button>
+      <button id="btn-levels" class="btn-3d glass rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-sky-200 hover:bg-white/15">
+        🗺️ Levels
+      </button>
+      <button id="btn-relax" class="btn-3d glass rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-emerald-300 hover:bg-white/15" title="Toggle Relaxed (No Timer) Mode">
+        ♾️ <span id="hud-relax-label">Timed</span>
+      </button>
+      <button id="btn-audio" class="btn-3d glass rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-white hover:bg-white/15">
+        🔊
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST / BITE BANNER -->
+  <div id="toast-banner" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 opacity-0 transition-opacity duration-200">
+    <div id="toast-text" class="glass rounded-full px-5 py-2 text-sm sm:text-lg font-bold text-white shadow-xl border border-amber-300/40">
+      BITE! Tap HOOK!
+    </div>
+  </div>
+
+  <!-- REELING TENSION MINI-GAME -->
+  <div id="reel-panel" class="pointer-events-none fixed bottom-32 sm:bottom-36 left-1/2 -translate-x-1/2 z-30 w-[86vw] max-w-md glass rounded-3xl p-4 text-white hidden">
+    <div class="flex items-center justify-between text-xs sm:text-sm font-bold mb-1.5">
+      <span id="reel-fish-name" class="text-amber-300">Golden Koi</span>
+      <span id="reel-rarity" class="uppercase tracking-wider text-xs px-2 py-0.5 rounded-full bg-white/10">RARE</span>
+    </div>
+
+    <!-- Tension bar with sweet spot -->
+    <div class="relative h-7 rounded-full bg-slate-900/90 border border-white/20 overflow-hidden">
+      <div id="reel-sweet-zone" class="absolute top-0 bottom-0 bg-emerald-400/35 border-x-2 border-emerald-300" style="left: 35%; width: 35%;"></div>
+      <div id="reel-needle" class="absolute top-0 bottom-0 w-2.5 -ml-1 rounded-full bg-amber-300 shadow-[0_0_12px_#fde047]" style="left: 50%;"></div>
+    </div>
+
+    <!-- Catch progress bar -->
+    <div class="mt-3 flex items-center justify-between text-xs text-sky-200 mb-1">
+      <span>Reeling Progress</span>
+      <span id="reel-progress-pct">0%</span>
+    </div>
+    <div class="h-3 rounded-full bg-slate-900/90 overflow-hidden border border-white/15">
+      <div id="reel-progress-bar" class="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400 transition-all duration-75" style="width: 0%;"></div>
+    </div>
+  </div>
+
+  <!-- TOUCH JOYSTICK (BOTTOM LEFT) -->
+  <div id="touch-controls" class="fixed inset-x-0 bottom-0 z-20 p-4 sm:p-6 flex items-end justify-between pointer-events-none hidden">
+    <div id="joystick-zone" class="pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full glass border-2 border-white/25 flex items-center justify-center">
+      <div id="joystick-knob" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-sky-300 to-blue-600 shadow-lg border-2 border-white/70 transform transition-transform duration-75"></div>
+    </div>
+
+    <!-- Right Action Controls -->
+    <div class="pointer-events-auto flex flex-col items-end gap-2.5">
+      <button id="btn-cast-reel" class="btn-3d w-44 sm:w-56 h-16 sm:h-20 rounded-3xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-500 text-slate-950 font-extrabold text-lg sm:text-2xl tracking-wide flex items-center justify-center gap-2 border-2 border-amber-200">
+        <span id="cast-btn-icon">🎣</span>
+        <span id="cast-btn-label">CAST LINE</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TITLE SCREEN OVERLAY -->
+  <div id="title-modal" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md">
+    <div class="iq-start">
+      <div class="iq-art"></div>
+      <h1>Fishing</h1>
+      <div class="iq-best" hidden></div>
+      <div class="iq-picks" role="group" aria-label="Where to fish">
+        <button type="button" data-zone="emerald" class="zone-card iq-pick" aria-label="Emerald cove" aria-pressed="true">🏝️</button>
+        <button type="button" data-zone="coral" class="zone-card iq-pick" aria-label="Coral lagoon" aria-pressed="false">🪸</button>
+        <button type="button" data-zone="frost" class="zone-card iq-pick" aria-label="Frost fjord" aria-pressed="false">❄️</button>
+      </div>
+      <div class="iq-how" data-gesture="stick tap" data-keys="arrows space"></div>
+      <div class="iq-actions">
+        <button id="btn-start-game" type="button" class="iq-play" data-icon="play" aria-label="Play"></button>
+        <button id="btn-title-levels" type="button" class="iq-round" aria-label="Levels">🗺️</button>
+        <button id="btn-title-dex" type="button" class="iq-round" aria-label="Fish book">📖</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FISH DEX MODAL -->
+  <div id="dex-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass rounded-3xl max-w-4xl w-full p-5 sm:p-6 text-white border border-white/20 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-white/15">
+        <div>
+          <h2 class="text-2xl font-extrabold text-amber-300">📖 Fish Dex (Codex)</h2>
+          <p id="dex-summary" class="text-xs sm:text-sm text-slate-300">Discovered 0 / 20 species</p>
+        </div>
+        <button id="btn-close-dex" class="btn-3d rounded-xl px-4 py-2 bg-white/15 font-bold text-sm">✕ Close</button>
+      </div>
+      <div id="dex-grid" class="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 overflow-y-auto custom-scroll pr-1"></div>
+    </div>
+  </div>
+
+  <!-- LEVEL SELECTOR MODAL -->
+  <div id="levels-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass rounded-3xl max-w-3xl w-full p-5 sm:p-6 text-white border border-white/20 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-white/15">
+        <div>
+          <h2 class="text-2xl font-extrabold text-sky-300">🗺️ Level Selector</h2>
+          <p class="text-xs sm:text-sm text-slate-300">6 progressive levels across Emerald Cove, Coral Lagoon &amp; Frost Fjord</p>
+        </div>
+        <button id="btn-close-levels" class="btn-3d rounded-xl px-4 py-2 bg-white/15 font-bold text-sm">✕ Close</button>
+      </div>
+      <div id="levels-grid" class="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 overflow-y-auto custom-scroll pr-1"></div>
+    </div>
+  </div>
+
+  <!-- END / LEVEL CLEAR / VICTORY MODAL -->
+  <div id="end-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass rounded-3xl max-w-lg w-full p-6 sm:p-7 text-white border border-white/20 text-center">
+      <div id="end-stars" class="text-3xl mb-1">⭐⭐⭐</div>
+      <h2 id="end-title" class="text-3xl font-extrabold text-emerald-300">Level Clear!</h2>
+      <p id="end-subtitle" class="mt-1 text-sm text-slate-200">Awesome casting, captain!</p>
+
+      <div class="mt-4 grid grid-cols-3 gap-2 text-xs sm:text-sm">
+        <div class="rounded-2xl bg-white/5 p-3 border border-white/10">
+          <div class="text-slate-400">Score</div>
+          <div id="end-score" class="text-lg font-extrabold text-amber-300">0</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 p-3 border border-white/10">
+          <div class="text-slate-400">Caught</div>
+          <div id="end-count" class="text-lg font-extrabold text-cyan-300">0</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 p-3 border border-white/10">
+          <div class="text-slate-400">New Dex</div>
+          <div id="end-new-dex" class="text-lg font-extrabold text-emerald-300">0</div>
+        </div>
+      </div>
+
+      <div id="end-catches" class="mt-4 flex flex-wrap justify-center gap-1.5 max-h-28 overflow-y-auto custom-scroll"></div>
+
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <button id="btn-end-next" class="btn-3d rounded-2xl px-6 py-3 bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-extrabold text-base">
+          Next Level →
+        </button>
+        <button id="btn-end-retry" class="btn-3d rounded-2xl px-5 py-3 bg-amber-400 text-slate-950 font-extrabold text-base">
+          ↻ Retry
+        </button>
+        <button id="btn-end-levels" class="btn-3d rounded-2xl px-4 py-3 glass font-bold text-sm">
+          🗺️ Levels
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PROCEDURAL WEB AUDIO SFX ENGINE
+    // =========================================================================
+    const SFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensure() {
+        if (!enabled) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function tone(freq, type, duration, vol = 0.12, slideTo = null, delay = 0) {
+        const c = ensure();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        toggle() {
+          enabled = !enabled;
+          return enabled;
+        },
+        isEnabled() { return enabled; },
+        cast() {
+          tone(520, 'sine', 0.22, 0.12, 170);
+        },
+        splash() {
+          tone(210, 'triangle', 0.18, 0.14, 70);
+          tone(340, 'sine', 0.12, 0.08, 120, 0.04);
+        },
+        bite() {
+          tone(780, 'square', 0.09, 0.1, 980, 0);
+          tone(920, 'square', 0.11, 0.1, 1180, 0.11);
+        },
+        reelTick() {
+          tone(320 + Math.random() * 90, 'triangle', 0.04, 0.05);
+        },
+        catchFish(isRare) {
+          const notes = isRare ? [523, 659, 784, 1046, 1318] : [523, 659, 784, 1046];
+          notes.forEach((n, i) => tone(n, 'triangle', 0.18, 0.13, null, i * 0.08));
+        },
+        hazardHit() {
+          tone(170, 'sawtooth', 0.25, 0.14, 65);
+        },
+        levelClear() {
+          [523, 659, 784, 1046].forEach((n, i) => tone(n, 'sine', 0.26, 0.14, null, i * 0.11));
+        },
+        fail() {
+          [320, 260, 210, 140].forEach((n, i) => tone(n, 'sawtooth', 0.22, 0.1, null, i * 0.13));
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. 20 DISTINCT FISH SPECIES & 6 PROGRESSIVE LEVELS
+    // =========================================================================
+    const FISH_SPECIES = [
+      { id: 1,  name: 'Goldfish',        rarity: 'Common',   points: 60,  weight: '0.4 kg',  color: 0xff9f1c, fin: 0xffd166, shape: 'round',    speed: 0.9,  zone: 'emerald' },
+      { id: 2,  name: 'Sunburst Perch',  rarity: 'Common',   points: 75,  weight: '0.9 kg',  color: 0xf4a261, fin: 0xe9c46a, shape: 'oval',     speed: 1.0,  zone: 'emerald' },
+      { id: 3,  name: 'River Trout',     rarity: 'Common',   points: 85,  weight: '1.6 kg',  color: 0x6b9080, fin: 0xa4c3b2, shape: 'sleek',    speed: 1.15, zone: 'emerald' },
+      { id: 4,  name: 'Silver Bass',     rarity: 'Common',   points: 95,  weight: '2.4 kg',  color: 0x94a3b8, fin: 0xe2e8f0, shape: 'oval',     speed: 1.1,  zone: 'emerald' },
+      { id: 5,  name: 'Striped Mackerel',rarity: 'Common',   points: 105, weight: '1.9 kg',  color: 0x3b82f6, fin: 0x93c5fd, shape: 'sleek',    speed: 1.25, zone: 'coral' },
+      { id: 6,  name: 'Clownfish',       rarity: 'Uncommon', points: 130, weight: '0.5 kg',  color: 0xff6b35, fin: 0xffffff, shape: 'round',    speed: 1.1,  zone: 'coral' },
+      { id: 7,  name: 'Blue Tang',       rarity: 'Uncommon', points: 145, weight: '0.8 kg',  color: 0x0284c7, fin: 0xfacc15, shape: 'flat',     speed: 1.25, zone: 'coral' },
+      { id: 8,  name: 'Emerald Snapper', rarity: 'Uncommon', points: 160, weight: '3.2 kg',  color: 0x10b981, fin: 0x6ee7b7, shape: 'oval',     speed: 1.2,  zone: 'emerald' },
+      { id: 9,  name: 'Neon Angelfish',  rarity: 'Uncommon', points: 175, weight: '1.1 kg',  color: 0xec4899, fin: 0x22d3ee, shape: 'flat',     speed: 1.3,  zone: 'coral' },
+      { id: 10, name: 'Koi Carp',        rarity: 'Rare',     points: 230, weight: '5.5 kg',  color: 0xf97316, fin: 0xffffff, shape: 'sleek',    speed: 1.35, zone: 'emerald' },
+      { id: 11, name: 'Rainbow Mahi',    rarity: 'Rare',     points: 260, weight: '9.8 kg',  color: 0x06b6d4, fin: 0xfacc15, shape: 'sleek',    speed: 1.5,  zone: 'coral' },
+      { id: 12, name: 'Swordfish',       rarity: 'Rare',     points: 310, weight: '42 kg',   color: 0x1d4ed8, fin: 0xbae6fd, shape: 'sword',    speed: 1.65, zone: 'coral' },
+      { id: 13, name: 'Hammerhead Pup',  rarity: 'Rare',     points: 320, weight: '28 kg',   color: 0x64748b, fin: 0xcbd5e1, shape: 'hammer',   speed: 1.55, zone: 'coral' },
+      { id: 14, name: 'Pufferfish',      rarity: 'Rare',     points: 250, weight: '2.2 kg',  color: 0xfde047, fin: 0xf59e0b, shape: 'puffer',   speed: 1.15, zone: 'coral' },
+      { id: 15, name: 'Lionfish',        rarity: 'Epic',     points: 410, weight: '1.8 kg',  color: 0xdc2626, fin: 0xfef08a, shape: 'lion',     speed: 1.5,  zone: 'coral' },
+      { id: 16, name: 'Sea Ray',         rarity: 'Epic',     points: 440, weight: '36 kg',   color: 0x4f46e5, fin: 0xa5b4fc, shape: 'ray',      speed: 1.55, zone: 'emerald' },
+      { id: 17, name: 'Lantern Angler',  rarity: 'Epic',     points: 480, weight: '14 kg',   color: 0x312e81, fin: 0x22d3ee, shape: 'angler',   speed: 1.45, zone: 'frost' },
+      { id: 18, name: 'Frost Pike',      rarity: 'Epic',     points: 460, weight: '12 kg',   color: 0x7dd3fc, fin: 0xe0f2fe, shape: 'sword',    speed: 1.7,  zone: 'frost' },
+      { id: 19, name: 'Golden Tuna',     rarity: 'Mythic',   points: 680, weight: '115 kg',  color: 0xfbbf24, fin: 0xfef9c3, shape: 'sleek',    speed: 1.85, zone: 'emerald' },
+      { id: 20, name: 'Leviathan Koi',   rarity: 'Mythic',   points: 950, weight: '340 kg',  color: 0xf43f5e, fin: 0xfde047, shape: 'leviathan',speed: 2.0,  zone: 'frost' }
+    ];
+
+    const ZONES = {
+      emerald: {
+        name: 'Emerald Cove',
+        skyTop: 0x38bdf8,
+        skyFog: 0x7dd3fc,
+        waterColor: 0x0ea5e9,
+        waterOpacity: 0.78,
+        islandColor: 0x22c55e,
+        rockColor: 0x64748b,
+        sunColor: 0xfffbeb
+      },
+      coral: {
+        name: 'Coral Lagoon',
+        skyTop: 0x06b6d4,
+        skyFog: 0x67e8f9,
+        waterColor: 0x0891b2,
+        waterOpacity: 0.8,
+        islandColor: 0xf59e0b,
+        rockColor: 0xf472b6,
+        sunColor: 0xfef08a
+      },
+      frost: {
+        name: 'Frost Fjord',
+        skyTop: 0x1e3a8a,
+        skyFog: 0x93c5fd,
+        waterColor: 0x1d4ed8,
+        waterOpacity: 0.82,
+        islandColor: 0xe2e8f0,
+        rockColor: 0x475569,
+        sunColor: 0xe0f2fe
+      }
+    };
+
+    const LEVELS = [
+      { level: 1, zone: 'emerald', targetScore: 260, targetCount: 3, time: 130, hazards: 4,  label: 'Catch 3 fish & score 260 pts' },
+      { level: 2, zone: 'emerald', targetScore: 520, targetCount: 5, time: 135, hazards: 6,  label: 'Catch 5 fish & score 520 pts' },
+      { level: 3, zone: 'coral',   targetScore: 850, targetCount: 6, time: 140, hazards: 8,  label: 'Catch 6 fish & score 850 pts' },
+      { level: 4, zone: 'coral',   targetScore: 1250,targetCount: 7, time: 145, hazards: 10, label: 'Catch 7 fish & score 1,250 pts' },
+      { level: 5, zone: 'frost',   targetScore: 1750,targetCount: 8, time: 150, hazards: 12, label: 'Catch 8 fish & score 1,750 pts' },
+      { level: 6, zone: 'frost',   targetScore: 2400,targetCount: 10,time: 165, hazards: 14, label: 'Catch 10 fish & score 2,400 pts' }
+    ];
+
+    // =========================================================================
+    // 3. PERSISTENT PROGRESS (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'wonder_fishing_3d_save_v1';
+    const saveData = (() => {
+      const fallback = { dex: [], unlockedLevel: 1, stars: {} };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return {
+          dex: Array.isArray(parsed.dex) ? parsed.dex : [],
+          unlockedLevel: Math.max(1, Math.min(6, parsed.unlockedLevel || 1)),
+          stars: parsed.stars || {}
+        };
+      } catch {
+        return fallback;
+      }
+    })();
+
+    function reportStars() {
+      window.IQ?.progress(Object.values(saveData.stars).reduce((sum, n) => sum + n, 0), LEVELS.length * 3);
+    }
+    reportStars();
+
+    function persistSave() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch {}
+    }
+
+    // =========================================================================
+    // 4. THREE.JS WORLD & ENTITIES
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.4, 420);
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f766e, 1.05);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+    dirLight.position.set(45, 70, 35);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 220;
+    const d = 65;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const worldGroup = new THREE.Group();
+    const hazardsGroup = new THREE.Group();
+    const ripplesGroup = new THREE.Group();
+    const confettiGroup = new THREE.Group();
+    scene.add(worldGroup, hazardsGroup, ripplesGroup, confettiGroup);
+
+    // Water plane
+    const waterGeo = new THREE.PlaneGeometry(420, 420, 64, 64);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterBasePos = waterGeo.attributes.position.array.slice();
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      roughness: 0.22,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.82
+    });
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.receiveShadow = true;
+    scene.add(waterMesh);
+
+    // Seabed floor for depth/caustics feel
+    const bedGeo = new THREE.PlaneGeometry(420, 420, 1, 1);
+    bedGeo.rotateX(-Math.PI / 2);
+    const bedMat = new THREE.MeshBasicMaterial({ color: 0x064e66 });
+    const bedMesh = new THREE.Mesh(bedGeo, bedMat);
+    bedMesh.position.y = -5.5;
+    scene.add(bedMesh);
+
+    // Boat assembly + 3D fishing rod
+    const boatGroup = new THREE.Group();
+    scene.add(boatGroup);
+
+    function buildBoat() {
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.05, 5.4), hullMat);
+      hull.position.y = 0.25;
+      hull.castShadow = true;
+      boatGroup.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.2, 4), hullMat);
+      bow.rotation.x = -Math.PI / 2;
+      bow.rotation.y = Math.PI / 4;
+      bow.scale.set(1, 0.55, 1);
+      bow.position.set(0, 0.25, -3.45);
+      bow.castShadow = true;
+      boatGroup.add(bow);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 4.4), deckMat);
+      deck.position.y = 0.78;
+      boatGroup.add(deck);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, 1.6), trimMat);
+      cabin.position.set(0, 1.32, 0.7);
+      cabin.castShadow = true;
+      boatGroup.add(cabin);
+
+      // Rod
+      const rodGeo = new THREE.CylinderGeometry(0.035, 0.07, 3.6, 8);
+      const rodMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.3 });
+      const rod = new THREE.Mesh(rodGeo, rodMat);
+      rod.position.set(0.75, 2.0, -1.3);
+      rod.rotation.x = -0.68;
+      rod.rotation.z = -0.15;
+      boatGroup.add(rod);
+
+      const tip = new THREE.Object3D();
+      tip.position.set(0.95, 3.25, -2.75);
+      boatGroup.add(tip);
+      return tip;
+    }
+    const rodTip = buildBoat();
+
+    // Bobber & fishing line
+    const bobberGroup = new THREE.Group();
+    const bobberTop = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    const bobberBot = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    bobberBot.position.y = -0.22;
+    bobberGroup.add(bobberTop, bobberBot);
+    bobberGroup.visible = false;
+    scene.add(bobberGroup);
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xf8fafc });
+    const lineMesh = new THREE.Line(lineGeo, lineMat);
+    lineMesh.visible = false;
+    scene.add(lineMesh);
+
+    // Caught fish preview floating near boat
+    const caughtPreviewGroup = new THREE.Group();
+    caughtPreviewGroup.visible = false;
+    scene.add(caughtPreviewGroup);
+
+    function createFishMesh(species) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: species.color, roughness: 0.35, metalness: 0.15 });
+      const finMat = new THREE.MeshStandardMaterial({ color: species.fin, roughness: 0.4 });
+
+      let bodyGeo;
+      if (species.shape === 'puffer') bodyGeo = new THREE.SphereGeometry(0.75, 12, 12);
+      else if (species.shape === 'ray') bodyGeo = new THREE.ConeGeometry(1.15, 0.25, 4);
+      else if (species.shape === 'flat') bodyGeo = new THREE.BoxGeometry(0.25, 1.0, 1.35);
+      else bodyGeo = new THREE.ConeGeometry(0.55, 1.9, 8);
+
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      if (species.shape !== 'puffer' && species.shape !== 'ray') body.rotation.x = Math.PI / 2;
+      g.add(body);
+
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.75, 0.55), finMat);
+      tail.position.z = -1.05;
+      g.add(tail);
+
+      if (species.shape === 'sword') {
+        const snout = new THREE.Mesh(new THREE.ConeGeometry(0.1, 1.2, 6), finMat);
+        snout.rotation.x = Math.PI / 2;
+        snout.position.z = 1.4;
+        g.add(snout);
+      } else if (species.shape === 'hammer') {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 0.35), bodyMat);
+        bar.position.z = 0.85;
+        g.add(bar);
+      } else if (species.shape === 'angler') {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+        bulb.position.set(0, 0.65, 0.75);
+        g.add(bulb);
+      }
+      return g;
+    }
+
+    // Build themed environment (islands, rocks, trees/pines, lighthouse, buoys)
+    function buildZoneWorld(zoneKey) {
+      while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
+      const z = ZONES[zoneKey];
+      scene.background = new THREE.Color(z.skyTop);
+      scene.fog = new THREE.FogExp2(z.skyFog, 0.0042);
+      waterMat.color.setHex(z.waterColor);
+      waterMat.opacity = z.waterOpacity;
+      dirLight.color.setHex(z.sunColor);
+
+      const islandMat = new THREE.MeshStandardMaterial({ color: z.islandColor, roughness: 0.85 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: z.rockColor, roughness: 0.9 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      const foliageMat = new THREE.MeshStandardMaterial({ color: zoneKey === 'frost' ? 0xf8fafc : 0x16a34a, roughness: 0.75 });
+
+      const islandCoords = [
+        [-48, -42, 16], [52, -35, 19], [-55, 48, 15], [58, 52, 18], [0, -78, 22]
+      ];
+      islandCoords.forEach(([x, zPos, r], idx) => {
+        const g = new THREE.Group();
+        const mound = new THREE.Mesh(new THREE.ConeGeometry(r, r * 0.75, 9), islandMat);
+        mound.position.y = r * 0.2;
+        mound.castShadow = true;
+        g.add(mound);
+
+        // Trees / pines
+        for (let t = 0; t < 4; t++) {
+          const ang = (t / 4) * Math.PI * 2 + idx;
+          const tx = Math.cos(ang) * (r * 0.35);
+          const tz = Math.sin(ang) * (r * 0.35);
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3, 6), trunkMat);
+          trunk.position.set(tx, 3.2, tz);
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(2.3, 5.2, 7), foliageMat);
+          crown.position.set(tx, 6.4, tz);
+          g.add(trunk, crown);
+        }
+
+        // Lighthouse on first island
+        if (idx === 0) {
+          const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.3, 14, 10), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+          tower.position.set(0, 10, 0);
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+          lamp.position.set(0, 17.5, 0);
+          g.add(tower, lamp);
+        }
+
+        g.position.set(x, 0, zPos);
+        worldGroup.add(g);
+      });
+
+      // Floating buoys
+      const buoyMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const buoy = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 2.2, 8), buoyMat);
+        buoy.position.set(Math.cos(a) * 34, 0.8, Math.sin(a) * 34);
+        worldGroup.add(buoy);
+      }
+
+      // Decorative rocks
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const dist = 24 + (i % 3) * 16;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6 + (i % 3) * 1.1, 0), rockMat);
+        rock.position.set(Math.cos(a) * dist, 0.3, Math.sin(a) * dist);
+        worldGroup.add(rock);
+      }
+    }
+
+    // Hazards (rocks / whirlpools / grumpy jellyfish)
+    let hazards = [];
+    function spawnHazards(count) {
+      while (hazardsGroup.children.length) hazardsGroup.remove(hazardsGroup.children[0]);
+      hazards = [];
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + 0.3;
+        const radius = 16 + (i % 3) * 13;
+        const x = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius;
+        const kind = i % 3 === 0 ? 'jelly' : (i % 3 === 1 ? 'whirlpool' : 'rock');
+
+        const g = new THREE.Group();
+        if (kind === 'jelly') {
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0x701a75, roughness: 0.3 }));
+          dome.position.y = 0.4;
+          g.add(dome);
+        } else if (kind === 'whirlpool') {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.35, 8, 20), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1 }));
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = 0.15;
+          g.add(ring);
+        } else {
+          const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
+          rk.position.y = 0.4;
+          g.add(rk);
+        }
+        g.position.set(x, 0, z);
+        hazardsGroup.add(g);
+        hazards.push({ group: g, kind, x, z, radius: kind === 'whirlpool' ? 2.6 : 2.2, phase: i });
+      }
+    }
+
+    // =========================================================================
+    // 5. GAME STATE & CONTROLS
+    // =========================================================================
+    const state = {
+      mode: 'title', // title | playing | casting | waiting | reeling | result
+      selectedZone: 'emerald',
+      levelIndex: 0,
+      score: 0,
+      caughtCount: 0,
+      hearts: 3,
+      timeLeft: 130,
+      relaxed: false,
+      invuln: 0,
+      catchesThisLevel: [],
+      newDexCount: 0,
+
+      // Boat
+      boatPos: new THREE.Vector3(0, 0, 0),
+      boatYaw: 0,
+      boatSpeed: 0,
+
+      // Camera
+      camYaw: 0,
+      camPitch: 0.48,
+      camDist: 17,
+      manualOrbitTimer: 0,
+
+      // Fishing
+      bobberPos: new THREE.Vector3(),
+      biteTimer: 0,
+      biteWindow: 0,
+      activeFish: null,
+      reelProgress: 0,
+      tension: 0.5,
+      tensionDir: 1,
+      holdingReel: false,
+      previewTimer: 0
+    };
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (state.mode === 'reeling') state.holdingReel = true;
+        else handleCastReelAction();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'Space') state.holdingReel = false;
+    });
+
+    // Touch Joystick
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    const joyVec = { x: 0, y: 0 };
+    let joyPointerId = null;
+
+    joyZone.addEventListener('pointerdown', (e) => {
+      joyPointerId = e.pointerId;
+      joyZone.setPointerCapture(e.pointerId);
+      updateJoy(e);
+    });
+    joyZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId === joyPointerId) updateJoy(e);
+    });
+    const endJoy = (e) => {
+      if (e.pointerId === joyPointerId) {
+        joyPointerId = null;
+        joyVec.x = 0;
+        joyVec.y = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      }
+    };
+    joyZone.addEventListener('pointerup', endJoy);
+    joyZone.addEventListener('pointercancel', endJoy);
+
+    function updateJoy(e) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = e.clientX - cx;
+      let dy = e.clientY - cy;
+      const len = Math.hypot(dx, dy);
+      if (len > maxR) { dx = (dx / len) * maxR; dy = (dy / len) * maxR; }
+      joyVec.x = dx / maxR;
+      joyVec.y = dy / maxR;
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+
+    // Orbit Drag & Wheel Zoom on canvas
+    let orbitPointerId = null;
+    let lastOrbitX = 0, lastOrbitY = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.mode === 'title') return;
+      orbitPointerId = e.pointerId;
+      lastOrbitX = e.clientX;
+      lastOrbitY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== orbitPointerId) return;
+      const dx = e.clientX - lastOrbitX;
+      const dy = e.clientY - lastOrbitY;
+      lastOrbitX = e.clientX;
+      lastOrbitY = e.clientY;
+      state.camYaw -= dx * 0.0065;
+      state.camPitch = Math.max(0.18, Math.min(1.15, state.camPitch + dy * 0.005));
+      state.manualOrbitTimer = 2.0;
+    });
+    const endOrbit = (e) => { if (e.pointerId === orbitPointerId) orbitPointerId = null; };
+    window.addEventListener('pointerup', endOrbit);
+    window.addEventListener('pointercancel', endOrbit);
+    window.addEventListener('wheel', (e) => {
+      state.camDist = Math.max(9, Math.min(34, state.camDist + e.deltaY * 0.015));
+    }, { passive: true });
+
+    // Cast / Hook / Reel Button
+    const btnCastReel = document.getElementById('btn-cast-reel');
+    btnCastReel.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (state.mode === 'reeling') {
+        state.holdingReel = true;
+      } else {
+        handleCastReelAction();
+      }
+    });
+    const releaseReel = () => { state.holdingReel = false; };
+    window.addEventListener('pointerup', releaseReel);
+    window.addEventListener('pointercancel', releaseReel);
+
+    // =========================================================================
+    // 6. FISHING & LEVEL LOGIC
+    // =========================================================================
+    let toastTimeout = null;
+    function showToast(msg, color = 'text-white') {
+      const banner = document.getElementById('toast-banner');
+      const text = document.getElementById('toast-text');
+      text.textContent = msg;
+      text.className = `glass rounded-full px-5 py-2 text-sm sm:text-lg font-bold shadow-xl border border-amber-300/40 ${color}`;
+      banner.classList.remove('opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => banner.classList.add('opacity-0'), 1500);
+    }
+
+    function pickFishForZone(zoneKey) {
+      const pool = FISH_SPECIES.map((f) => {
+        let w = 1;
+        if (f.rarity === 'Common') w = 4.2;
+        else if (f.rarity === 'Uncommon') w = 2.6;
+        else if (f.rarity === 'Rare') w = 1.5;
+        else if (f.rarity === 'Epic') w = 0.75;
+        else w = 0.35;
+        if (f.zone === zoneKey) w *= 1.65;
+        return { fish: f, w };
+      });
+      const total = pool.reduce((s, p) => s + p.w, 0);
+      let r = Math.random() * total;
+      for (const p of pool) {
+        r -= p.w;
+        if (r <= 0) return p.fish;
+      }
+      return FISH_SPECIES[0];
+    }
+
+    function handleCastReelAction() {
+      if (state.mode === 'playing') {
+        // Cast line ahead of boat
+        const dist = 10.5;
+        state.bobberPos.set(
+          state.boatPos.x - Math.sin(state.boatYaw) * dist,
+          0.1,
+          state.boatPos.z - Math.cos(state.boatYaw) * dist
+        );
+        bobberGroup.position.copy(state.bobberPos);
+        bobberGroup.visible = true;
+        lineMesh.visible = true;
+        state.mode = 'waiting';
+        state.biteTimer = 1.4 + Math.random() * 2.4;
+        state.biteWindow = 0;
+        SFX.cast();
+        SFX.splash();
+        showToast('Line cast! Wait for a bite...', 'text-sky-200');
+      } else if (state.mode === 'waiting') {
+        if (state.biteWindow > 0) {
+          // Hooked! Start reeling mini-game
+          state.mode = 'reeling';
+          state.reelProgress = 12;
+          state.tension = 0.52;
+          state.tensionDir = Math.random() < 0.5 ? -1 : 1;
+          state.holdingReel = true;
+          document.getElementById('reel-panel').classList.remove('hidden');
+          document.getElementById('reel-fish-name').textContent = state.activeFish.name;
+          const rarityEl = document.getElementById('reel-rarity');
+          rarityEl.textContent = state.activeFish.rarity;
+          rarityEl.className = `uppercase tracking-wider text-xs px-2 py-0.5 rounded-full bg-white/10 rarity-${state.activeFish.rarity.toLowerCase()}`;
+          showToast('HOOKED! Hold REEL in the green zone!', 'text-emerald-300');
+        } else {
+          // Reel back early
+          resetBobber();
+          state.mode = 'playing';
+          showToast('Reeled back', 'text-slate-200');
+        }
+      }
+    }
+
+    function resetBobber() {
+      bobberGroup.visible = false;
+      lineMesh.visible = false;
+      state.holdingReel = false;
+      state.activeFish = null;
+      document.getElementById('reel-panel').classList.add('hidden');
+    }
+
+    function completeCatch(fish) {
+      resetBobber();
+      state.mode = 'playing';
+      state.caughtCount += 1;
+      state.score += fish.points;
+      state.catchesThisLevel.push(fish);
+
+      const isNew = !saveData.dex.includes(fish.id);
+      if (isNew) {
+        saveData.dex.push(fish.id);
+        state.newDexCount += 1;
+        persistSave();
+      }
+
+      // 3D preview floating above boat
+      while (caughtPreviewGroup.children.length) caughtPreviewGroup.remove(caughtPreviewGroup.children[0]);
+      const mesh = createFishMesh(fish);
+      mesh.scale.setScalar(1.35);
+      caughtPreviewGroup.add(mesh);
+      caughtPreviewGroup.position.copy(state.boatPos).add(new THREE.Vector3(0, 4.2, 0));
+      caughtPreviewGroup.visible = true;
+      state.previewTimer = 1.6;
+
+      const rare = fish.rarity === 'Rare' || fish.rarity === 'Epic' || fish.rarity === 'Mythic';
+      SFX.catchFish(rare);
+      showToast(`${isNew ? 'NEW! ' : ''}Caught ${fish.name} (+${fish.points} pts)!`, 'text-amber-300');
+      updateHUD();
+
+      const lvl = LEVELS[state.levelIndex];
+      if (state.score >= lvl.targetScore && state.caughtCount >= lvl.targetCount) {
+        finishLevel(true);
+      }
+    }
+
+    function finishLevel(won) {
+      resetBobber();
+      state.mode = 'result';
+      const lvl = LEVELS[state.levelIndex];
+      const modal = document.getElementById('end-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const nextBtn = document.getElementById('btn-end-next');
+      if (won) {
+        const stars = state.hearts === 3 ? '⭐⭐⭐' : (state.hearts === 2 ? '⭐⭐' : '⭐');
+        saveData.stars[lvl.level] = Math.max(saveData.stars[lvl.level] || 0, state.hearts);
+        if (state.levelIndex + 1 < LEVELS.length) {
+          saveData.unlockedLevel = Math.max(saveData.unlockedLevel, state.levelIndex + 2);
+          nextBtn.textContent = 'Next Level →';
+          nextBtn.classList.remove('hidden');
+          document.getElementById('end-title').textContent = 'Level Clear!';
+          document.getElementById('end-subtitle').textContent = `You conquered ${ZONES[lvl.zone].name}!`;
+          SFX.levelClear();
+        } else {
+          nextBtn.classList.add('hidden');
+          document.getElementById('end-title').textContent = 'Grand Master Angler!';
+          document.getElementById('end-subtitle').textContent = 'All 6 levels cleared! 🎉';
+          spawnConfetti();
+          SFX.levelClear();
+        }
+        persistSave();
+        reportStars();
+        document.getElementById('end-stars').textContent = stars;
+      } else {
+        nextBtn.classList.add('hidden');
+        document.getElementById('end-stars').textContent = '💧';
+        document.getElementById('end-title').textContent = 'Try Again!';
+        document.getElementById('end-subtitle').textContent = state.hearts <= 0 ? 'Too many hazard bumps!' : 'Time ran out — toggle Relaxed Mode anytime!';
+        SFX.fail();
+      }
+
+      document.getElementById('end-score').textContent = state.score;
+      document.getElementById('end-count').textContent = state.caughtCount;
+      document.getElementById('end-new-dex').textContent = `+${state.newDexCount}`;
+
+      const catchWrap = document.getElementById('end-catches');
+      catchWrap.innerHTML = state.catchesThisLevel.map((f) =>
+        `<span class="text-xs px-2.5 py-1 rounded-full bg-white/10 border rarity-${f.rarity.toLowerCase()}">${f.name}</span>`
+      ).join('');
+    }
+
+    function spawnConfetti() {
+      if (window.IQ?.calm) return;
+      const colors = [0xfbbf24, 0x34d399, 0x38bdf8, 0xf472b6, 0xa78bfa];
+      for (let i = 0; i < 80; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.35), new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }));
+        p.position.set((Math.random() - 0.5) * 28, 12 + Math.random() * 14, (Math.random() - 0.5) * 28);
+        p.userData.vy = -2.5 - Math.random() * 3;
+        p.userData.rot = (Math.random() - 0.5) * 6;
+        confettiGroup.add(p);
+      }
+    }
+
+    function startLevel(index) {
+      state.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+      const lvl = LEVELS[state.levelIndex];
+      state.selectedZone = lvl.zone;
+      state.score = 0;
+      state.caughtCount = 0;
+      state.hearts = 3;
+      state.timeLeft = lvl.time;
+      state.invuln = 0;
+      state.catchesThisLevel = [];
+      state.newDexCount = 0;
+      state.boatPos.set(0, 0, 0);
+      state.boatYaw = 0;
+      state.boatSpeed = 0;
+      state.mode = 'playing';
+
+      resetBobber();
+      buildZoneWorld(lvl.zone);
+      spawnHazards(lvl.hazards);
+
+      document.getElementById('title-modal').classList.add('hidden');
+      document.getElementById('end-modal').classList.add('hidden');
+      document.getElementById('end-modal').classList.remove('flex');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('touch-controls').classList.remove('hidden');
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const lvl = LEVELS[state.levelIndex];
+      document.getElementById('hud-level-badge').textContent = `LVL ${lvl.level}`;
+      document.getElementById('hud-zone-name').textContent = ZONES[lvl.zone].name;
+      document.getElementById('hud-goal-text').textContent = lvl.label;
+      document.getElementById('hud-score').textContent = state.score;
+      document.getElementById('hud-target-score').textContent = lvl.targetScore;
+      document.getElementById('hud-count').textContent = state.caughtCount;
+      document.getElementById('hud-target-count').textContent = lvl.targetCount;
+      document.getElementById('hud-hearts').textContent = '❤️'.repeat(Math.max(0, state.hearts)) + '🖤'.repeat(Math.max(0, 3 - state.hearts));
+      document.getElementById('hud-timer').textContent = state.relaxed ? '∞' : `${Math.ceil(state.timeLeft)}s`;
+      document.getElementById('hud-dex-count').textContent = `${saveData.dex.length}/20`;
+    }
+
+    // =========================================================================
+    // 7. MODALS (DEX & LEVELS)
+    // =========================================================================
+    function openDex() {
+      const grid = document.getElementById('dex-grid');
+      document.getElementById('dex-summary').textContent = `Discovered ${saveData.dex.length} / 20 species`;
+      grid.innerHTML = FISH_SPECIES.map((f) => {
+        const found = saveData.dex.includes(f.id);
+        const hex = `#${f.color.toString(16).padStart(6, '0')}`;
+        return `
+          <div class="rounded-2xl p-3 bg-white/5 border rarity-${f.rarity.toLowerCase()} ${found ? '' : 'opacity-55'}">
+            <div class="flex items-center justify-between">
+              <span class="w-4 h-4 rounded-full inline-block" style="background:${found ? hex : '#475569'}"></span>
+              <span class="text-[10px] font-bold uppercase">${f.rarity}</span>
+            </div>
+            <div class="mt-2 font-bold text-sm text-white">${found ? f.name : '???'}</div>
+            <div class="text-[11px] text-slate-300">${found ? `${f.weight} · ${f.points} pts` : 'Undiscovered'}</div>
+          </div>
+        `;
+      }).join('');
+      const m = document.getElementById('dex-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function openLevels() {
+      const grid = document.getElementById('levels-grid');
+      grid.innerHTML = LEVELS.map((lvl, idx) => {
+        const unlocked = idx + 1 <= saveData.unlockedLevel;
+        const stars = saveData.stars[lvl.level] || 0;
+        return `
+          <button data-lvl="${idx}" class="lvl-btn btn-3d text-left rounded-2xl p-4 border ${unlocked ? 'bg-white/10 border-sky-400/40' : 'bg-slate-900/50 border-white/10 opacity-50 cursor-not-allowed'}">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-amber-300">Level ${lvl.level}</span>
+              <span class="text-xs">${'⭐'.repeat(stars)}</span>
+            </div>
+            <div class="text-sm font-bold text-white mt-1">${ZONES[lvl.zone].name}</div>
+            <div class="text-xs text-slate-300 mt-0.5">${lvl.label}</div>
+          </button>
+        `;
+      }).join('');
+      grid.querySelectorAll('.lvl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.lvl);
+          if (i + 1 <= saveData.unlockedLevel) {
+            closeLevels();
+            startLevel(i);
+          }
+        });
+      });
+      const m = document.getElementById('levels-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeDex() { const m = document.getElementById('dex-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function closeLevels() { const m = document.getElementById('levels-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    // Wire UI buttons
+    document.querySelectorAll('.zone-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        state.selectedZone = card.dataset.zone;
+        document.querySelectorAll('.zone-card').forEach((c) => {
+          c.setAttribute('aria-pressed', String(c === card));
+        });
+        buildZoneWorld(state.selectedZone);
+      });
+    });
+
+    document.getElementById('btn-start-game').addEventListener('click', () => {
+      const idx = LEVELS.findIndex((l) => l.zone === state.selectedZone);
+      startLevel(idx >= 0 ? idx : 0);
+    });
+    document.getElementById('btn-dex').addEventListener('click', openDex);
+    document.getElementById('btn-title-dex').addEventListener('click', openDex);
+    document.getElementById('btn-close-dex').addEventListener('click', closeDex);
+    document.getElementById('btn-levels').addEventListener('click', openLevels);
+    document.getElementById('btn-title-levels').addEventListener('click', openLevels);
+    document.getElementById('btn-close-levels').addEventListener('click', closeLevels);
+
+    document.getElementById('btn-relax').addEventListener('click', () => {
+      state.relaxed = !state.relaxed;
+      document.getElementById('hud-relax-label').textContent = state.relaxed ? 'Relaxed' : 'Timed';
+      updateHUD();
+    });
+
+    document.getElementById('btn-audio').addEventListener('click', () => {
+      const on = SFX.toggle();
+      document.getElementById('btn-audio').textContent = on ? '🔊' : '🔇';
+    });
+
+    document.getElementById('btn-end-next').addEventListener('click', () => startLevel(state.levelIndex + 1));
+    document.getElementById('btn-end-retry').addEventListener('click', () => startLevel(state.levelIndex));
+    document.getElementById('btn-end-levels').addEventListener('click', () => {
+      document.getElementById('end-modal').classList.add('hidden');
+      document.getElementById('end-modal').classList.remove('flex');
+      openLevels();
+    });
+
+    // =========================================================================
+    // 8. RESIZE & MAIN LOOP
+    // =========================================================================
+    function handleResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', handleResize);
+    handleResize();
+    buildZoneWorld('emerald');
+    updateHUD();
+
+    let lastTime = performance.now();
+    let tickAccum = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const t = now * 0.001;
+
+      // Animate water waves
+      const pos = waterGeo.attributes.position.array;
+      for (let i = 0; i < pos.length; i += 3) {
+        const bx = waterBasePos[i];
+        const bz = waterBasePos[i + 2];
+        pos[i + 1] = Math.sin(bx * 0.08 + t * 1.8) * 0.25 + Math.cos(bz * 0.09 + t * 1.4) * 0.2;
+      }
+      waterGeo.attributes.position.needsUpdate = true;
+
+      // Animate hazards
+      hazards.forEach((h) => {
+        if (h.kind === 'jelly') {
+          h.x += Math.cos(t * 0.6 + h.phase) * dt * 2.2;
+          h.z += Math.sin(t * 0.6 + h.phase) * dt * 2.2;
+          h.group.position.set(h.x, Math.sin(t * 3 + h.phase) * 0.35, h.z);
+        } else if (h.kind === 'whirlpool') {
+          h.group.rotation.y += dt * 2.8;
+        }
+      });
+
+      // Confetti
+      confettiGroup.children.forEach((p) => {
+        p.position.y += p.userData.vy * dt;
+        p.rotation.x += p.userData.rot * dt;
+        p.rotation.y += p.userData.rot * dt;
+      });
+
+      // Caught fish preview
+      if (state.previewTimer > 0) {
+        state.previewTimer -= dt;
+        caughtPreviewGroup.rotation.y += dt * 3.2;
+        caughtPreviewGroup.position.y = 4.2 + Math.sin(t * 5) * 0.35;
+        if (state.previewTimer <= 0) caughtPreviewGroup.visible = false;
+      }
+
+      if (state.mode === 'title') {
+        boatGroup.position.set(0, Math.sin(t * 2) * 0.14, 0);
+        boatGroup.rotation.z = Math.sin(t * 1.5) * 0.04;
+        camera.position.set(Math.sin(t * 0.25) * 16, 7.5, Math.cos(t * 0.25) * 16);
+        camera.lookAt(0, 1.5, 0);
+      } else if (state.mode !== 'result') {
+        // Timer
+        if (!state.relaxed) {
+          state.timeLeft -= dt;
+          if (state.timeLeft <= 0) {
+            state.timeLeft = 0;
+            updateHUD();
+            finishLevel(false);
+          } else {
+            document.getElementById('hud-timer').textContent = `${Math.ceil(state.timeLeft)}s`;
+          }
+        }
+
+        // Boat movement (allowed when not reeling)
+        let turnInput = -joyVec.x;
+        let throttle = -joyVec.y;
+        if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+        if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
+        if (keys['KeyW'] || keys['ArrowUp']) throttle += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) throttle -= 0.6;
+
+        if (state.mode === 'reeling') {
+          throttle = 0;
+          turnInput = 0;
+        }
+
+        const targetSpeed = throttle * 13.5;
+        state.boatSpeed += (targetSpeed - state.boatSpeed) * Math.min(1, dt * 4.5);
+        state.boatYaw += turnInput * dt * 1.95;
+
+        state.boatPos.x -= Math.sin(state.boatYaw) * state.boatSpeed * dt;
+        state.boatPos.z -= Math.cos(state.boatYaw) * state.boatSpeed * dt;
+
+        // Bounds
+        const maxBound = 92;
+        const distFromCenter = Math.hypot(state.boatPos.x, state.boatPos.z);
+        if (distFromCenter > maxBound) {
+          const s = maxBound / distFromCenter;
+          state.boatPos.x *= s;
+          state.boatPos.z *= s;
+        }
+
+        boatGroup.position.set(state.boatPos.x, Math.sin(t * 2.4) * 0.14, state.boatPos.z);
+        boatGroup.rotation.y = state.boatYaw;
+        boatGroup.rotation.z = -turnInput * 0.08 + Math.sin(t * 1.8) * 0.03;
+
+        // Hazard collisions
+        if (state.invuln > 0) state.invuln -= dt;
+        if (state.invuln <= 0 && Math.abs(state.boatSpeed) > 1.2) {
+          for (const h of hazards) {
+            const dHit = Math.hypot(state.boatPos.x - h.x, state.boatPos.z - h.z);
+            if (dHit < h.radius + 1.5) {
+              state.hearts -= 1;
+              state.invuln = 1.6;
+              state.boatSpeed = -state.boatSpeed * 0.6;
+              SFX.hazardHit();
+              showToast(`Bump! Watch out for ${h.kind}!`, 'text-rose-300');
+              updateHUD();
+              if (state.hearts <= 0) {
+                finishLevel(false);
+                break;
+              }
+            }
+          }
+        }
+
+        // Fishing states
+        const btnLabel = document.getElementById('cast-btn-label');
+        const btnIcon = document.getElementById('cast-btn-icon');
+        if (state.mode === 'playing') {
+          btnIcon.textContent = '🎣';
+          btnLabel.textContent = 'CAST LINE';
+        } else if (state.mode === 'waiting') {
+          bobberGroup.position.y = Math.sin(t * 6) * 0.12;
+          if (state.biteWindow > 0) {
+            state.biteWindow -= dt;
+            bobberGroup.position.y = Math.sin(t * 28) * 0.32;
+            btnIcon.textContent = '⚡';
+            btnLabel.textContent = 'HOOK NOW!';
+            btnCastReel.classList.add('bite-pop');
+            if (state.biteWindow <= 0) {
+              resetBobber();
+              state.mode = 'playing';
+              showToast('Fish got away!', 'text-amber-200');
+            }
+          } else {
+            btnCastReel.classList.remove('bite-pop');
+            btnIcon.textContent = '⏳';
+            btnLabel.textContent = 'WAITING...';
+            state.biteTimer -= dt;
+            if (state.biteTimer <= 0) {
+              state.activeFish = pickFishForZone(LEVELS[state.levelIndex].zone);
+              state.biteWindow = 2.4;
+              SFX.bite();
+              showToast(`BITE! ${state.activeFish.name} is nibbling!`, 'text-amber-300');
+            }
+          }
+        } else if (state.mode === 'reeling') {
+          btnCastReel.classList.remove('bite-pop');
+          btnIcon.textContent = '🔄';
+          btnLabel.textContent = 'HOLD REEL';
+
+          // Tension physics
+          const pull = state.activeFish.speed * 0.42;
+          state.tension += Math.sin(t * 3.6) * pull * dt;
+          if (state.holdingReel) {
+            state.tension += 0.62 * dt;
+            tickAccum += dt;
+            if (tickAccum > 0.14) { tickAccum = 0; SFX.reelTick(); }
+          } else {
+            state.tension -= 0.52 * dt;
+          }
+          state.tension = Math.max(0.05, Math.min(0.95, state.tension));
+
+          const inSweet = state.tension >= 0.34 && state.tension <= 0.72;
+          if (inSweet) {
+            state.reelProgress += dt * 34;
+          } else {
+            state.reelProgress -= dt * 11;
+          }
+          state.reelProgress = Math.max(0, Math.min(100, state.reelProgress));
+
+          document.getElementById('reel-needle').style.left = `${state.tension * 100}%`;
+          document.getElementById('reel-progress-bar').style.width = `${state.reelProgress}%`;
+          document.getElementById('reel-progress-pct').textContent = `${Math.round(state.reelProgress)}%`;
+
+          if (state.reelProgress >= 100) {
+            completeCatch(state.activeFish);
+          }
+        }
+
+        // Update fishing line vertices
+        if (lineMesh.visible) {
+          const tipWorld = new THREE.Vector3();
+          rodTip.getWorldPosition(tipWorld);
+          const arr = lineGeo.attributes.position.array;
+          arr[0] = tipWorld.x; arr[1] = tipWorld.y; arr[2] = tipWorld.z;
+          arr[3] = bobberGroup.position.x; arr[4] = bobberGroup.position.y; arr[5] = bobberGroup.position.z;
+          lineGeo.attributes.position.needsUpdate = true;
+        }
+
+        // Auto-aligning 3rd-person chase camera
+        if (state.manualOrbitTimer > 0) {
+          state.manualOrbitTimer -= dt;
+        } else if (Math.abs(state.boatSpeed) > 1.0) {
+          let diff = state.boatYaw - state.camYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          state.camYaw += diff * Math.min(1, dt * 1.8);
+        }
+
+        const cx = state.boatPos.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
+        const cy = Math.max(2.2, state.boatPos.y + Math.sin(state.camPitch) * state.camDist);
+        const cz = state.boatPos.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
+        camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 7));
+        camera.lookAt(state.boatPos.x, 1.8, state.boatPos.z);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

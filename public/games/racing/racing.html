@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Fun 3D Car Racing for Kids!</title>
+    <!-- Three.js from CDN -->
+    <script src="/assets/vendor/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            font-family: 'Fredoka', system-ui, sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            background: #56ccf2;
+            touch-action: none;
+        }
+
+        /* 3D canvas container */
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Floating UI layer over 3D */
+        .ui-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* --- IN-GAME HUD --- */
+        #hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 16px 20px;
+            width: 100%;
+        }
+
+        .hud-left {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 72%;
+        }
+
+        .star-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.94);
+            border: 4px solid #fbbf24;
+            border-radius: 999px;
+            padding: 6px 18px;
+            font-size: 1.5rem;
+            font-weight: 900;
+            color: #d97706;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.14);
+            width: fit-content;
+        }
+
+        .progress-container {
+            width: 220px;
+            max-width: 65vw;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.85);
+            border: 4px solid #ffffff;
+            border-radius: 999px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #fde047, #f59e0b, #fb7185);
+            border-radius: 999px;
+            transition: width 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .sound-btn {
+            pointer-events: auto;
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            border: 4px solid #ffffff;
+            background: linear-gradient(180deg, #60a5fa, #2563eb);
+            font-size: 1.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #1d4ed8, 0 10px 18px rgba(0, 0, 0, 0.2);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .sound-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1d4ed8;
+        }
+
+        /* --- SWIPE/TAP HAND HINT FOR iPAD (FIRST FEW SECONDS) --- */
+        #touch-hint {
+            position: absolute;
+            bottom: 18%;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(4px);
+            padding: 12px 26px;
+            border-radius: 999px;
+            border: 4px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.45s ease;
+            z-index: 15;
+        }
+
+        #touch-hint.show {
+            opacity: 1;
+        }
+
+        .hint-arrow {
+            font-size: 1.8rem;
+            opacity: 0.85;
+        }
+
+        .hint-hand {
+            font-size: 2.8rem;
+            animation: swipeHand 1.4s infinite ease-in-out;
+        }
+
+        @keyframes swipeHand {
+            0%, 100% { transform: translateX(-22px) rotate(-10deg); }
+            50% { transform: translateX(22px) rotate(10deg); }
+        }
+
+        /* --- FLOATING TOAST ("Oops! Keep going!", "+1 ⭐") --- */
+        #toast-message {
+            position: absolute;
+            top: 28%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 0 4px 0 #0f172a, 0 0 16px rgba(0, 0, 0, 0.35);
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        #toast-message.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.1);
+        }
+
+        /* --- START SCREEN (3D RIDE PICKER) --- */
+        #start-screen {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 28px 16px 36px;
+            z-index: 25;
+            pointer-events: none;
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.35) 0%, rgba(255, 255, 255, 0) 45%, rgba(22, 163, 74, 0.25) 100%);
+        }
+
+        .game-title {
+            font-size: 2.8rem;
+            font-weight: 900;
+            color: #ffffff;
+            line-height: 1.1;
+            text-shadow: 0 5px 0 #ef4444, 0 10px 20px rgba(0, 0, 0, 0.25);
+            animation: floatBounce 2.2s infinite ease-in-out;
+        }
+
+        .start-top {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .ride-picks { pointer-events: auto; }
+
+        .start-bottom {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+            pointer-events: auto;
+        }
+
+        .big-play-btn {
+            font-family: inherit;
+            font-size: 2rem;
+            font-weight: 900;
+            color: #ffffff;
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            border: 6px solid #ffffff;
+            border-radius: 999px;
+            padding: 16px 56px;
+            cursor: pointer;
+            box-shadow: 0 10px 0 #15803d, 0 16px 28px rgba(0, 0, 0, 0.25);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .big-play-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 4px 0 #15803d;
+        }
+
+        /* --- VICTORY SCREEN --- */
+        #win-screen {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 40px 20px 44px;
+            z-index: 30;
+            pointer-events: none;
+            background: radial-gradient(circle at center, rgba(255, 255, 255, 0) 30%, rgba(15, 23, 42, 0.28) 100%);
+        }
+
+        .win-header {
+            text-align: center;
+        }
+
+        .win-trophy {
+            font-size: 4rem;
+            animation: floatBounce 1.2s infinite ease-in-out;
+        }
+
+        .win-title {
+            font-size: 2.8rem;
+            font-weight: 900;
+            color: #fde047;
+            text-shadow: 0 5px 0 #b45309, 0 10px 20px rgba(0, 0, 0, 0.35);
+            margin-top: 6px;
+        }
+
+        .win-actions {
+            pointer-events: auto;
+        }
+
+        @keyframes floatBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* Responsive for small phones */
+        @media (max-width: 480px) {
+            .game-title { font-size: 2.2rem; }
+            .big-play-btn { font-size: 1.7rem; padding: 14px 44px; }
+            .star-badge { font-size: 1.25rem; }
+            .win-title { font-size: 2.2rem; }
+            #start-screen { padding: 20px 10px 16px; }
+            .start-top { gap: 14px; }
+            .ride-picks { gap: 8px; }
+            .ride-picks .iq-pick { width: min(50px, calc((100vw - 76px) / 6)); height: 50px; font-size: 27px; border-radius: 16px; }
+        }
+
+        /* Phone on its side: the rides sit between the two corner buttons */
+        @media (max-height: 480px) {
+            #start-screen { padding: 10px 76px 12px; }
+            #start-screen .game-title { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Three.js 3D Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Floating toast for stars or gentle bumps -->
+    <div id="toast-message">Oops! Keep going!</div>
+
+    <!-- In-game HUD -->
+    <div id="hud-layer" class="ui-layer hidden">
+        <div id="hud-top">
+            <div class="hud-left">
+                <div class="star-badge">
+                    <span>⭐</span>
+                    <span id="score-text">0 / 50</span>
+                </div>
+                <div class="progress-container">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+            </div>
+            <button id="menu-btn" type="button" aria-label="Change ride">🚗</button>
+            <button id="sound-btn" class="sound-btn" aria-label="Toggle sound">🔊</button>
+        </div>
+
+        <!-- Hand hint icon for swiping/tapping during the first few seconds -->
+        <div id="touch-hint">
+            <span class="hint-arrow">⬅️</span>
+            <span class="hint-hand">👆</span>
+            <span class="hint-arrow">➡️</span>
+        </div>
+    </div>
+
+    <!-- Start screen: pick a ride, a map and a colour -->
+    <div id="start-screen">
+        <div class="start-top">
+            <h1 class="game-title">Racing</h1>
+            <div class="iq-picks ride-picks" role="group" aria-label="Ride">
+                <button type="button" data-vehicle="car" class="vehicle-btn iq-pick" aria-label="Car">🚗</button>
+                <button type="button" data-vehicle="motorbike" class="vehicle-btn iq-pick" aria-label="Motorbike">🏍️</button>
+                <button type="button" data-vehicle="horse" class="vehicle-btn iq-pick" aria-label="Horse">🐎</button>
+                <button type="button" data-vehicle="ufo" class="vehicle-btn iq-pick" aria-label="UFO">🛸</button>
+                <button type="button" data-vehicle="rocket" class="vehicle-btn iq-pick" aria-label="Rocket">🚀</button>
+                <button type="button" data-vehicle="train" class="vehicle-btn iq-pick" aria-label="Train">🚂</button>
+            </div>
+        </div>
+
+        <div class="start-bottom">
+            <div class="iq-start">
+              <div class="iq-picks" role="group" aria-label="Map">
+                <button type="button" data-map="park" class="map-btn iq-pick selected" aria-label="Green park">🌳</button>
+                <button type="button" data-map="desert" class="map-btn iq-pick" aria-label="Sunny desert">🌵</button>
+                <button type="button" data-map="snow" class="map-btn iq-pick" aria-label="Snow kingdom">❄️</button>
+              </div>
+              <div class="iq-picks" role="group" aria-label="Colour">
+                <button type="button" data-color="red" class="color-btn iq-pick iq-swatch selected" style="background: #ef4444" aria-label="Red"></button>
+                <button type="button" data-color="blue" class="color-btn iq-pick iq-swatch" style="background: #3b82f6" aria-label="Blue"></button>
+                <button type="button" data-color="yellow" class="color-btn iq-pick iq-swatch" style="background: #facc15" aria-label="Yellow"></button>
+              </div>
+                <div class="iq-best" hidden></div>
+                <div class="iq-actions">
+                    <button id="start-btn" type="button" class="iq-play" data-icon="play" aria-label="Play"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory celebration screen -->
+    <div id="win-screen" class="hidden">
+        <div class="win-header">
+            <div class="win-trophy">🏆🎉⭐</div>
+            <h2 class="win-title">YOU WIN!</h2>
+            
+        </div>
+        <div class="win-actions iq-actions">
+            <button id="change-ride-btn" type="button" class="iq-round" aria-label="Change ride">🚗</button>
+            <button id="play-again-btn" type="button" class="iq-play" data-icon="play" aria-label="Play again"></button>
+        </div>
+    </div>
+
+<script>
+/**
+ * FUN 3D CAR RACING FOR KIDS
+ * Tech: Three.js + Web Audio API + vanilla HTML/CSS
+ */
+
+// --- 1. SOUND SYSTEM (WEB AUDIO API) ---
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggle() {
+        this.enabled = !this.enabled;
+        return this.enabled;
+    }
+
+    // Whoosh sound when changing lanes
+    playSwoosh() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.1);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+    }
+
+    // Chime sound when collecting a golden star
+    playStar() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [659.25, 987.77, 1318.51];
+        notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + i * 0.05);
+            gain.gain.setValueAtTime(0.14, now + i * 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.25);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.05);
+            osc.stop(now + i * 0.05 + 0.26);
+        });
+    }
+
+    // Each ride says hello when picked: [wave, from Hz, to Hz, start, length]
+    playRide(key) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const calls = {
+            car: [['square', 392, 392, 0, 0.12], ['square', 392, 392, 0.17, 0.2]],
+            motorbike: [['sawtooth', 70, 190, 0, 0.25], ['sawtooth', 90, 260, 0.27, 0.35]],
+            horse: [['triangle', 950, 1250, 0, 0.12], ['triangle', 1200, 850, 0.12, 0.14], ['triangle', 1000, 480, 0.26, 0.35]],
+            ufo: [['sine', 420, 980, 0, 0.18], ['sine', 980, 420, 0.18, 0.18], ['sine', 420, 1200, 0.36, 0.22]],
+            rocket: [['sawtooth', 80, 640, 0, 0.6]],
+            train: [['triangle', 523, 523, 0, 0.2], ['triangle', 659, 659, 0, 0.2], ['triangle', 523, 523, 0.27, 0.45], ['triangle', 659, 659, 0.27, 0.45]]
+        };
+        calls[key].forEach(([wave, from, to, start, length]) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = wave;
+            osc.frequency.setValueAtTime(from, now + start);
+            osc.frequency.exponentialRampToValueAtTime(to, now + start + length);
+            gain.gain.setValueAtTime(0.06, now + start);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + start + length);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + start);
+            osc.stop(now + start + length + 0.02);
+        });
+    }
+
+    // Soft bonk sound on obstacle bump (cute, not scary)
+    playBump() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.18);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+    }
+
+    // Playful dinosaur roar sound
+    playDinoRoar() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc2.type = 'triangle';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.linearRampToValueAtTime(220, now + 0.12);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.45);
+        osc2.frequency.setValueAtTime(110, now);
+        osc2.frequency.exponentialRampToValueAtTime(65, now + 0.45);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.connect(gain);
+        osc2.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc2.start(now);
+        osc.stop(now + 0.5);
+        osc2.stop(now + 0.5);
+    }
+
+    // Victory fanfare when reaching 50 stars
+    playWin() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+        const offsets = [0, 0.12, 0.24, 0.36, 0.52, 0.64];
+        melody.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + offsets[i]);
+            gain.gain.setValueAtTime(0.18, now + offsets[i]);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offsets[i] + 0.4);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + offsets[i]);
+            osc.stop(now + offsets[i] + 0.42);
+        });
+    }
+}
+
+const sound = new SoundManager();
+
+// --- 2. STATE & CONFIGURATION ---
+const GOAL_STARS = 50;
+const LANES = [-3.6, 0, 3.6]; // 3 wide lanes (Left / Center / Right)
+const ROAD_WIDTH = 12;
+
+const CAR_COLORS = {
+    red: 0xef4444,
+    blue: 0x3b82f6,
+    yellow: 0xfacc15
+};
+
+// Configuration for 3 different 3D maps
+const MAP_THEMES = {
+    park: {
+        sky: 0x63c5ff,
+        fog: 0x9ee0ff,
+        grass: 0x67d347,
+        road: 0x475569,
+        curbA: 0xef4444,
+        curbB: 0xffffff,
+        hill1: 0x4ade80,
+        hill2: 0x22c55e,
+        sun: 0xffe066
+    },
+    desert: {
+        sky: 0xfdba74,
+        fog: 0xfed7aa,
+        grass: 0xfbbf24,
+        road: 0x78350f,
+        curbA: 0xf97316,
+        curbB: 0xfef3c7,
+        hill1: 0xf59e0b,
+        hill2: 0xd97706,
+        sun: 0xfef08a
+    },
+    snow: {
+        sky: 0xbae6fd,
+        fog: 0xe0f2fe,
+        grass: 0xf1f5f9,
+        road: 0x334155,
+        curbA: 0x38bdf8,
+        curbB: 0xffffff,
+        hill1: 0xe2e8f0,
+        hill2: 0xcbd5e1,
+        sun: 0xffffff
+    }
+};
+
+let gameState = 'menu'; // 'menu' | 'playing' | 'win'
+let selectedColorKey = 'red';
+let selectedMapKey = 'park';
+let score = 0;
+let currentLane = 1; // 0: Left, 1: Center, 2: Right
+
+let baseSpeed = 24;
+let speed = baseSpeed;
+let bumpTimer = 0; // Gentle bounce effect after bumping an obstacle
+let toastTimeout = null;
+
+// --- 3. THREE.JS SCENE, CAMERA, RENDERER ---
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x63c5ff); // Bright blue sky
+scene.fog = new THREE.Fog(0x9ee0ff, 55, 165); // Distance fog for soft depth
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 250);
+camera.position.set(0, 3.2, 6.2); // Close initial camera angle to admire the 3D car
+camera.lookAt(0, 0.8, 0);
+
+// Soft lighting + smooth shadows
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x76d658, 0.92);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff5d1, 0.95);
+sunLight.position.set(18, 32, 16);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 5;
+sunLight.shadow.camera.far = 100;
+const d = 28;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+scene.add(sunLight);
+
+// --- 4. CARTOON 3D ENVIRONMENT (CUTE LOW-POLY) ---
+
+// Bright golden sun
+const sunMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(5.5, 24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffe066 })
+);
+sunMesh.position.set(22, 34, -105);
+scene.add(sunMesh);
+
+// Endless green grass ground
+const grassMat = new THREE.MeshStandardMaterial({ color: 0x67d347, roughness: 0.9 });
+const grassMesh = new THREE.Mesh(new THREE.PlaneGeometry(240, 260), grassMat);
+grassMesh.rotation.x = -Math.PI / 2;
+grassMesh.position.set(0, -0.05, -70);
+grassMesh.receiveShadow = true;
+scene.add(grassMesh);
+
+// Wide 3-lane asphalt racetrack
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, 260), roadMat);
+roadMesh.rotation.x = -Math.PI / 2;
+roadMesh.position.set(0, 0, -70);
+roadMesh.receiveShadow = true;
+scene.add(roadMesh);
+
+// Fun red-and-white curbs on both sides
+const curbs = [];
+const curbGeo = new THREE.BoxGeometry(0.9, 0.18, 4);
+const redCurbMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
+const whiteCurbMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+
+for (let i = 0; i < 48; i++) {
+    const z = 12 - i * 4;
+    const mat = i % 2 === 0 ? redCurbMat : whiteCurbMat;
+    const leftCurb = new THREE.Mesh(curbGeo, mat);
+    leftCurb.position.set(-ROAD_WIDTH / 2 - 0.45, 0.09, z);
+    leftCurb.receiveShadow = true;
+    scene.add(leftCurb);
+
+    const rightCurb = new THREE.Mesh(curbGeo, mat);
+    rightCurb.position.set(ROAD_WIDTH / 2 + 0.45, 0.09, z);
+    rightCurb.receiveShadow = true;
+    scene.add(rightCurb);
+
+    curbs.push(leftCurb, rightCurb);
+}
+
+// Dashed lane divider lines
+const laneLines = [];
+const lineGeo = new THREE.PlaneGeometry(0.28, 3.2);
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+for (let i = 0; i < 32; i++) {
+    const z = 10 - i * 6;
+    [-1.8, 1.8].forEach(lx => {
+        const line = new THREE.Mesh(lineGeo, lineMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(lx, 0.02, z);
+        scene.add(line);
+        laneLines.push(line);
+    });
+}
+
+// Fluffy drifting white clouds
+const clouds = [];
+function createCloud() {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const count = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < count; i++) {
+        const puff = new THREE.Mesh(
+            new THREE.SphereGeometry(1.6 + Math.random() * 1.1, 10, 10),
+            mat
+        );
+        puff.position.set((i - 1) * 1.8, Math.random() * 0.6, Math.random() * 0.8);
+        group.add(puff);
+    }
+    return group;
+}
+
+for (let i = 0; i < 10; i++) {
+    const cloud = createCloud();
+    cloud.position.set(
+        (Math.random() - 0.5) * 90,
+        16 + Math.random() * 12,
+        -20 - Math.random() * 100
+    );
+    scene.add(cloud);
+    clouds.push({ mesh: cloud, speed: 1.5 + Math.random() * 1.5 });
+}
+
+// Distant scrolling green hills
+const hills = [];
+const hillMat1 = new THREE.MeshStandardMaterial({ color: 0x4ade80, flatShading: true });
+const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x22c55e, flatShading: true });
+for (let i = 0; i < 12; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const radius = 10 + Math.random() * 8;
+    const hill = new THREE.Mesh(
+        new THREE.ConeGeometry(radius, radius * 1.1, 7),
+        i % 3 === 0 ? hillMat1 : hillMat2
+    );
+    hill.position.set(side * (32 + Math.random() * 18), radius * 0.45, 10 - i * 16);
+    scene.add(hill);
+    hills.push(hill);
+}
+
+// Pine trees, round trees, red mushrooms, and flowers along the road
+const sceneries = [];
+function createCuteTree(type) {
+    const group = new THREE.Group();
+    if (type === 'pine') {
+        const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.35, 0.45, 1.4, 8),
+            new THREE.MeshStandardMaterial({ color: 0x92400e })
+        );
+        trunk.position.y = 0.7;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const leaf1 = new THREE.Mesh(
+            new THREE.ConeGeometry(1.7, 2.4, 7),
+            new THREE.MeshStandardMaterial({ color: 0x16a34a, flatShading: true })
+        );
+        leaf1.position.y = 2.2;
+        leaf1.castShadow = true;
+        group.add(leaf1);
+
+        const leaf2 = new THREE.Mesh(
+            new THREE.ConeGeometry(1.25, 2, 7),
+            new THREE.MeshStandardMaterial({ color: 0x22c55e, flatShading: true })
+        );
+        leaf2.position.y = 3.5;
+        leaf2.castShadow = true;
+        group.add(leaf2);
+    } else if (type === 'round') {
+        const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.32, 0.42, 1.6, 8),
+            new THREE.MeshStandardMaterial({ color: 0x9a3412 })
+        );
+        trunk.position.y = 0.8;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const crown = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(1.55, 1),
+            new THREE.MeshStandardMaterial({ color: 0x4ade80, flatShading: true })
+        );
+        crown.position.y = 2.6;
+        crown.castShadow = true;
+        group.add(crown);
+    } else if (type === 'mushroom') {
+        const stem = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.35, 0.9, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+        );
+        stem.position.y = 0.45;
+        stem.castShadow = true;
+        group.add(stem);
+
+        const cap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.75, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+            new THREE.MeshStandardMaterial({ color: 0xef4444 })
+        );
+        cap.position.y = 0.85;
+        cap.castShadow = true;
+        group.add(cap);
+    } else {
+        // Colorful flower clusters
+        const petalColors = [0xf472b6, 0xfacc15, 0xc084fc, 0x38bdf8];
+        const color = petalColors[Math.floor(Math.random() * petalColors.length)];
+        const head = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.45, 0),
+            new THREE.MeshStandardMaterial({ color })
+        );
+        head.position.y = 0.45;
+        group.add(head);
+    }
+    return group;
+}
+
+const sceneryTypes = ['pine', 'round', 'round', 'mushroom', 'flower'];
+for (let i = 0; i < 36; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const type = sceneryTypes[Math.floor(Math.random() * sceneryTypes.length)];
+    const obj = createCuteTree(type);
+    const dist = type === 'flower' || type === 'mushroom' ? 8.2 + Math.random() * 4 : 9.8 + Math.random() * 10;
+    obj.position.set(side * dist, 0, 12 - i * 4.2);
+    scene.add(obj);
+    sceneries.push(obj);
+}
+
+// --- 5. VEHICLES: every one faces -Z, fits one lane and shares the picked colour ---
+const carGroup = new THREE.Group(); // Moves on the road; holds the picked vehicle
+scene.add(carGroup);
+const carBodyMaterial = new THREE.MeshStandardMaterial({
+    color: CAR_COLORS.red,
+    roughness: 0.25,
+    metalness: 0.1
+});
+
+const toyMat = (color, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...more });
+const VEHICLE_MATS = {
+    white: toyMat(0xffffff, { roughness: 0.3 }),
+    glass: toyMat(0xbae6fd, { roughness: 0.1, metalness: 0.3 }),
+    dark: toyMat(0x1e293b, { roughness: 0.8 }),
+    metal: toyMat(0xcbd5e1, { roughness: 0.35, metalness: 0.4 }),
+    gold: toyMat(0xfacc15, { roughness: 0.35 }),
+    skin: toyMat(0xffd1a4),
+    pants: toyMat(0x2563eb),
+    horse: toyMat(0xb8743a),
+    mane: toyMat(0x5b3216),
+    alien: toyMat(0x86efac),
+    lamp: new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+    tail: new THREE.MeshBasicMaterial({ color: 0xf43f5e }),
+    flame: new THREE.MeshBasicMaterial({ color: 0xfb923c }),
+    flameCore: new THREE.MeshBasicMaterial({ color: 0xfef08a })
+};
+
+function addPart(parent, geometry, material, [x, y, z] = [0, 0, 0], [rx, ry, rz] = [0, 0, 0]) {
+    const part = new THREE.Mesh(geometry, material);
+    part.position.set(x, y, z);
+    part.rotation.set(rx, ry, rz);
+    part.castShadow = !material.transparent;
+    parent.add(part);
+    return part;
+}
+const box = (w, h, l) => new THREE.BoxGeometry(w, h, l);
+const tube = (top, bottom, length, sides = 16) => new THREE.CylinderGeometry(top, bottom, length, sides);
+const ball = (r) => new THREE.SphereGeometry(r, 18, 14);
+const SIDEWAYS = [0, 0, Math.PI / 2];
+const FORWARD = [-Math.PI / 2, 0, 0];
+
+function addGroup(parent, x, y, z) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    parent.add(group);
+    return group;
+}
+
+function addWheel(parent, x, z, radius, width) {
+    const wheel = addGroup(parent, x, radius, z);
+    addPart(wheel, tube(radius, radius, width), VEHICLE_MATS.dark, [0, 0, 0], SIDEWAYS);
+    addPart(wheel, tube(radius * 0.5, radius * 0.5, width + 0.04, 12), VEHICLE_MATS.metal, [0, 0, 0], SIDEWAYS);
+    // A bar across the hub, so the turning can be seen
+    addPart(wheel, box(width + 0.08, radius * 1.3, radius * 0.24), VEHICLE_MATS.gold);
+    return wheel;
+}
+
+// A small driver with a helmet, sitting astride; y is the height of the seat
+function addRider(parent, y, z, legsApart = 0.42) {
+    const M = VEHICLE_MATS;
+    const rider = addGroup(parent, 0, y, z);
+    addPart(rider, tube(0.3, 0.38, 0.8), M.white, [0, 0.4, 0]);
+    addPart(rider, ball(0.4), M.skin, [0, 1.05, -0.05]);
+    addPart(rider, ball(0.47), carBodyMaterial, [0, 1.16, 0.04]);
+    addPart(rider, box(0.62, 0.2, 0.14), M.glass, [0, 1.12, -0.4]);
+    [-1, 1].forEach(side => {
+        addPart(rider, tube(0.1, 0.1, 0.75, 8), M.white, [side * 0.36, 0.42, -0.34], [-1.05, 0, 0]);
+        addPart(rider, tube(0.15, 0.13, 0.8, 8), M.pants, [side * legsApart, -0.2, -0.12], [-0.3, 0, side * 0.25]);
+    });
+    return rider;
+}
+
+const turnWheels = (wheels, v) => wheels.forEach(wheel => { wheel.rotation.x -= v.speed * v.dt * 0.45; });
+
+// Each builder fills `body` and returns what moves on every frame.
+// v = { dt, time, speed, lean }: lean goes from -1 to 1 while changing lanes.
+const VEHICLES = {
+    car(body) {
+        const M = VEHICLE_MATS;
+        addPart(body, box(2.1, 0.72, 3.6), carBodyMaterial, [0, 0.72, 0]);
+        addPart(body, tube(0.36, 0.36, 2.05), carBodyMaterial, [0, 0.72, -1.78], SIDEWAYS);
+        addPart(body, box(1.75, 0.85, 2.0), M.white, [0, 1.42, 0.2]);
+        addPart(body, box(1.62, 0.56, 2.06), M.glass, [0, 1.38, 0.2]);
+        [-1, 1].forEach(side => {
+            addPart(body, ball(0.24), M.lamp, [side * 0.68, 0.82, -1.96]);
+            addPart(body, box(0.38, 0.2, 0.1), M.tail, [side * 0.7, 0.78, 1.82]);
+        });
+        const wheels = [[-1.12, -1.1], [1.12, -1.1], [-1.12, 1.1], [1.12, 1.1]].map(([x, z]) => addWheel(body, x, z, 0.48, 0.42));
+        return v => turnWheels(wheels, v);
+    },
+
+    motorbike(body) {
+        const M = VEHICLE_MATS;
+        const wheels = [addWheel(body, 0, -1.3, 0.62, 0.34), addWheel(body, 0, 1.25, 0.62, 0.42)];
+        addPart(body, box(0.5, 0.5, 1.3), M.metal, [0, 0.75, 0]);
+        addPart(body, ball(0.52), carBodyMaterial, [0, 1.25, -0.42]).scale.set(0.8, 0.75, 1.25);
+        addPart(body, box(0.55, 0.2, 1.25), M.dark, [0, 1.2, 0.6]);
+        addPart(body, box(0.5, 0.26, 0.7), carBodyMaterial, [0, 1.36, 1.25], [0.25, 0, 0]);
+        addPart(body, box(0.42, 0.14, 0.95), carBodyMaterial, [0, 1.32, -1.3]);
+        addPart(body, box(0.34, 0.16, 0.08), M.tail, [0, 1.3, 1.64]);
+        addPart(body, tube(0.07, 0.07, 1.4, 8), M.dark, [0, 1.72, -0.9], SIDEWAYS);
+        addPart(body, ball(0.26), M.lamp, [0, 1.52, -1.22]);
+        [-1, 1].forEach(side => {
+            addPart(body, tube(0.07, 0.07, 1.2, 8), M.metal, [side * 0.26, 1.15, -1.1], [0.35, 0, 0]);
+            addPart(body, tube(0.13, 0.1, 1.3, 10), M.metal, [side * 0.36, 0.55, 0.85], [1.45, 0, 0]);
+        });
+        addRider(body, 1.35, 0.35);
+        return v => {
+            turnWheels(wheels, v);
+            body.rotation.z = -v.lean * 0.38; // Bikes lean into the turn
+        };
+    },
+
+    horse(body) {
+        const M = VEHICLE_MATS;
+        addPart(body, ball(0.72), M.horse, [0, 1.6, 0]).scale.set(0.85, 0.85, 1.75);
+        addPart(body, box(1.3, 0.16, 1.15), carBodyMaterial, [0, 2.12, 0.05]);
+        [-1, 1].forEach(side => addPart(body, box(0.1, 0.75, 1.15), carBodyMaterial, [side * 0.64, 1.8, 0.05]));
+
+        const neck = addGroup(body, 0, 1.85, -0.95);
+        addPart(neck, tube(0.28, 0.42, 1.3, 12), M.horse, [0, 0.45, -0.25], [-0.5, 0, 0]);
+        addPart(neck, ball(0.36), M.horse, [0, 1.05, -0.6]);
+        addPart(neck, tube(0.2, 0.3, 0.75, 12), M.horse, [0, 0.9, -0.98], [-1.95, 0, 0]);
+        addPart(neck, ball(0.23), M.skin, [0, 0.78, -1.32]);
+        [0, 1, 2, 3].forEach(i => addPart(neck, ball(0.21), M.mane, [0, 1.36 - i * 0.29, -0.4 + i * 0.17]));
+        [-1, 1].forEach(side => {
+            addPart(neck, new THREE.ConeGeometry(0.12, 0.36, 8), M.horse, [side * 0.2, 1.46, -0.52]);
+            addPart(neck, ball(0.1), M.white, [side * 0.29, 1.12, -0.78]);
+            addPart(neck, ball(0.06), M.dark, [side * 0.34, 1.12, -0.84]);
+        });
+
+        const tail = addGroup(body, 0, 1.85, 1.15);
+        addPart(tail, tube(0.12, 0.26, 1.1, 10), M.mane, [0, -0.38, 0.28], [-0.55, 0, 0]);
+
+        const legs = [[-0.36, -0.75, 0], [0.36, -0.75, 0.5], [-0.36, 0.75, 3.1], [0.36, 0.75, 3.6]].map(([x, z, phase]) => {
+            const hip = addGroup(body, x, 1.35, z);
+            addPart(hip, tube(0.2, 0.15, 1.15, 10), M.horse, [0, -0.6, 0]);
+            addPart(hip, tube(0.17, 0.2, 0.22, 10), M.dark, [0, -1.22, 0]);
+            return { hip, phase };
+        });
+        const rider = addRider(body, 2.2, 0.1, 0.72);
+        body.scale.setScalar(0.85);
+
+        let stride = 0;
+        return v => {
+            stride += v.dt * v.speed * 0.5;
+            const reach = 0.2 + v.speed * 0.022;
+            legs.forEach(leg => { leg.hip.rotation.x = Math.sin(stride + leg.phase) * reach; });
+            body.position.y = Math.abs(Math.sin(stride)) * reach * 0.35;
+            body.rotation.x = Math.sin(stride) * reach * 0.08;
+            neck.rotation.x = Math.sin(stride + 0.8) * reach * 0.2;
+            tail.rotation.x = -0.3 - reach * 0.6 + Math.sin(stride) * 0.15;
+            rider.position.y = 2.2 + Math.abs(Math.sin(stride + 0.5)) * reach * 0.12;
+        };
+    },
+
+    ufo(body) {
+        const M = VEHICLE_MATS;
+        const disc = addGroup(body, 0, 0, 0);
+        addPart(disc, tube(0.95, 1.65, 0.42, 28), carBodyMaterial, [0, 0.3, 0]);
+        addPart(disc, tube(1.65, 0.8, 0.42, 28), M.metal, [0, -0.12, 0]);
+        const bulbs = Array.from({ length: 10 }, (_, i) => {
+            const angle = (i / 10) * Math.PI * 2;
+            return addPart(disc, ball(0.15), M.lamp, [Math.cos(angle) * 1.6, 0.1, Math.sin(angle) * 1.6]);
+        });
+
+        // A friendly alien under the dome, waving its feelers
+        const alien = addGroup(body, 0, 0.55, 0);
+        addPart(alien, ball(0.46), M.alien, [0, 0.36, 0]);
+        [-1, 1].forEach(side => {
+            addPart(alien, ball(0.14), M.white, [side * 0.18, 0.46, -0.38]);
+            addPart(alien, ball(0.08), M.dark, [side * 0.18, 0.46, -0.49]);
+            addPart(alien, tube(0.03, 0.03, 0.36, 6), M.alien, [side * 0.17, 0.92, 0], [0, 0, -side * 0.3]);
+            addPart(alien, ball(0.09), M.gold, [side * 0.23, 1.1, 0]);
+        });
+        const dome = new THREE.SphereGeometry(0.98, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+        const domeGlass = new THREE.MeshStandardMaterial({ color: 0xd6f3ff, transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false });
+        addPart(body, dome, domeGlass, [0, 0.5, 0]).scale.y = 1.35;
+
+        const beamLight = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.32, depthWrite: false });
+        const beam = addPart(body, tube(0.6, 1.15, 0.85, 24), beamLight, [0, -0.7, 0]);
+
+        return v => {
+            body.position.y = 1.2 + Math.sin(v.time * 3) * 0.12;
+            body.rotation.z = -v.lean * 0.25;
+            disc.rotation.y += v.dt * (1 + v.speed * 0.12);
+            alien.rotation.z = Math.sin(v.time * 4) * 0.1;
+            bulbs.forEach((bulb, i) => bulb.scale.setScalar(1 + Math.sin(v.time * 5 + i * Math.PI) * 0.25));
+            beam.scale.x = beam.scale.z = 1 + Math.sin(v.time * 6) * 0.08;
+        };
+    },
+
+    rocket(body) {
+        const M = VEHICLE_MATS;
+        addPart(body, tube(0.72, 0.62, 2.3, 20), M.white, [0, 0, 0.1], FORWARD);
+        addPart(body, new THREE.ConeGeometry(0.72, 1.15, 20), carBodyMaterial, [0, 0, -1.62], FORWARD);
+        addPart(body, tube(0.74, 0.74, 0.2, 20), carBodyMaterial, [0, 0, -0.75], FORWARD);
+        addPart(body, tube(0.42, 0.56, 0.35, 16), M.dark, [0, 0, 1.4], FORWARD);
+        [0, 1, 2].forEach(i => {
+            const holder = addGroup(body, 0, 0, 0);
+            holder.rotation.z = (i / 3) * Math.PI * 2;
+            addPart(holder, box(0.16, 0.85, 0.85), carBodyMaterial, [0, 0.88, 0.95], [-0.45, 0, 0]);
+        });
+        [-1, 1].forEach(side => {
+            addPart(body, tube(0.34, 0.34, 0.12, 18), M.gold, [side * 0.68, 0.12, -0.15], SIDEWAYS);
+            addPart(body, tube(0.24, 0.24, 0.18, 18), M.glass, [side * 0.69, 0.12, -0.15], SIDEWAYS);
+        });
+        const flame = addGroup(body, 0, 0, 1.55);
+        addPart(flame, new THREE.ConeGeometry(0.42, 1.3, 14), M.flame, [0, 0, 0.6], [Math.PI / 2, 0, 0]).castShadow = false;
+        addPart(flame, new THREE.ConeGeometry(0.24, 1.42, 12), M.flameCore, [0, 0, 0.68], [Math.PI / 2, 0, 0]).castShadow = false;
+
+        return v => {
+            body.position.y = 1.4 + Math.sin(v.time * 3.5) * 0.08;
+            body.rotation.z = -v.lean * 0.7;
+            flame.scale.z = 0.55 + v.speed * 0.014 + Math.sin(v.time * 22) * 0.1;
+        };
+    },
+
+    train(body) {
+        const M = VEHICLE_MATS;
+        addPart(body, box(1.6, 0.3, 3.5), M.dark, [0, 0.62, 0]);
+        addPart(body, tube(0.66, 0.66, 2.1, 20), carBodyMaterial, [0, 1.35, -0.65], FORWARD);
+        addPart(body, tube(0.7, 0.7, 0.16, 20), M.gold, [0, 1.35, -1.68], FORWARD);
+        addPart(body, tube(0.7, 0.7, 0.12, 20), M.gold, [0, 1.35, -0.7], FORWARD);
+        addPart(body, ball(0.24), M.lamp, [0, 1.45, -1.78]);
+        addPart(body, tube(0.34, 0.2, 0.7, 14), M.dark, [0, 2.25, -1.2]);
+        addPart(body, ball(0.26), M.gold, [0, 2.02, -0.35]);
+        addPart(body, box(1.6, 1.4, 1.3), carBodyMaterial, [0, 1.45, 1.0]);
+        addPart(body, box(1.64, 0.55, 0.75), M.glass, [0, 1.72, 1.0]);
+        addPart(body, box(0.9, 0.55, 1.34), M.glass, [0, 1.72, 1.0]);
+        addPart(body, box(1.9, 0.18, 1.65), M.gold, [0, 2.24, 1.0]);
+        addPart(body, tube(0.35, 0.95, 0.45, 4), M.metal, [0, 0.4, -1.85], [0, Math.PI / 4, 0]);
+        const wheels = [-1.15, 0, 1.15].flatMap(z => [-1, 1].map(side => addWheel(body, side * 0.9, z, 0.45, 0.26)));
+        const puffs = [0, 1, 2].map(i => ({ mesh: addPart(body, ball(0.26), M.white), offset: i / 3 }));
+        puffs.forEach(puff => { puff.mesh.castShadow = false; });
+
+        return v => {
+            turnWheels(wheels, v);
+            puffs.forEach(({ mesh, offset }) => {
+                const age = (v.time * 0.9 + offset) % 1;
+                mesh.position.set(0, 2.65 + age * 0.9, -1.2 + age * (0.3 + v.speed * 0.06));
+                mesh.scale.setScalar(Math.sin(age * Math.PI) * (0.6 + age) + 0.01);
+            });
+        };
+    }
+};
+
+const VEHICLE_KEY = 'iq_racing_vehicle';
+const builtVehicles = {};
+let vehicle = null;
+
+function selectVehicle(key) {
+    if (!builtVehicles[key]) {
+        const body = new THREE.Group();
+        builtVehicles[key] = { body, move: VEHICLES[key](body) };
+    }
+    if (vehicle) carGroup.remove(vehicle.body);
+    vehicle = builtVehicles[key];
+    carGroup.add(vehicle.body);
+}
+
+const savedVehicle = window.IQ?.store.get(VEHICLE_KEY, 'car');
+let selectedVehicleKey = Object.keys(VEHICLES).includes(savedVehicle) ? savedVehicle : 'car';
+selectVehicle(selectedVehicleKey);
+
+// --- 6. COLLECTIBLES (3D STARS) & CUTE OBSTACLES ---
+const stars = [];
+const obstacles = [];
+const dinos = [];
+const particles = [];
+const confetti = [];
+
+let starSpawnTimer = 0;
+let obsSpawnTimer = 0;
+let dinoSpawnTimer = 2.8;
+let halfWayCelebrated = false;
+
+// Create a sparkling 3D golden star model
+function createStar3D() {
+    const shape = new THREE.Shape();
+    const outerRadius = 0.85;
+    const innerRadius = 0.42;
+    const spikes = 5;
+    for (let i = 0; i < spikes * 2; i++) {
+        const radius = i % 2 === 0 ? outerRadius : innerRadius;
+        const angle = (i * Math.PI) / spikes - Math.PI / 2;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.28,
+        bevelEnabled: true,
+        bevelThickness: 0.08,
+        bevelSize: 0.08,
+        bevelSegments: 2
+    });
+    geo.center();
+
+    const mat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.35,
+        roughness: 0.2,
+        metalness: 0.5
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    return mesh;
+}
+
+// Create a cute obstacle (Traffic cone / Round rock / Puddle)
+function createObstacle3D(type) {
+    const group = new THREE.Group();
+    if (type === 'cone') {
+        const base = new THREE.Mesh(
+            new THREE.BoxGeometry(1.3, 0.2, 1.3),
+            new THREE.MeshStandardMaterial({ color: 0xea580c })
+        );
+        base.position.y = 0.1;
+        base.castShadow = true;
+        group.add(base);
+
+        const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.55, 1.5, 12),
+            new THREE.MeshStandardMaterial({ color: 0xf97316 })
+        );
+        cone.position.y = 0.85;
+        cone.castShadow = true;
+        group.add(cone);
+
+        const stripe = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.38, 0.32, 12),
+            new THREE.MeshStandardMaterial({ color: 0xffffff })
+        );
+        stripe.position.y = 0.9;
+        group.add(stripe);
+    } else if (type === 'rock') {
+        const rock = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.85, 0),
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, flatShading: true })
+        );
+        rock.scale.set(1.2, 0.85, 1);
+        rock.position.y = 0.55;
+        rock.castShadow = true;
+        group.add(rock);
+    } else {
+        // Glossy blue puddle
+        const puddle = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.25, 1.25, 0.06, 16),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.2 })
+        );
+        puddle.position.y = 0.03;
+        group.add(puddle);
+    }
+    return group;
+}
+
+// Create a cute low-poly cartoon 3D dinosaur walking toward the player
+const DINO_COLORS = [0x22c55e, 0xf97316, 0xa855f7]; // Green, Orange, Purple
+function createDino3D() {
+    const group = new THREE.Group();
+    const color = DINO_COLORS[Math.floor(Math.random() * DINO_COLORS.length)];
+    const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.7 });
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, flatShading: true });
+
+    // Chubby body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 2.0), bodyMat);
+    body.position.set(0, 1.35, 0);
+    body.castShadow = true;
+    group.add(body);
+
+    // Cute pale yellow belly
+    const belly = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.9, 2.05), bellyMat);
+    belly.position.set(0, 1.15, 0);
+    group.add(belly);
+
+    // Big round head facing the player (+Z)
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.25, 1.4), bodyMat);
+    head.position.set(0, 2.35, 0.7);
+    head.castShadow = true;
+    group.add(head);
+
+    // Cute short snout
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.8), bodyMat);
+    snout.position.set(0, 2.1, 1.55);
+    snout.castShadow = true;
+    group.add(snout);
+
+    // Big round eyes
+    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const eyePupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    [-0.45, 0.45].forEach(ex => {
+        const white = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), eyeWhiteMat);
+        white.position.set(ex, 2.55, 1.38);
+        group.add(white);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), eyePupilMat);
+        pupil.position.set(ex, 2.55, 1.58);
+        group.add(pupil);
+    });
+
+    // Bright yellow back spikes
+    [0.1, -0.5, -1.1].forEach((sz, i) => {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 5), spikeMat);
+        spike.position.set(0, 2.25 - i * 0.15, sz);
+        spike.castShadow = true;
+        group.add(spike);
+    });
+
+    // Little tail in the back (-Z)
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 6), bodyMat);
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.set(0, 1.2, -1.65);
+    tail.castShadow = true;
+    group.add(tail);
+
+    // Two waddling feet
+    const legGeo = new THREE.BoxGeometry(0.55, 0.9, 0.65);
+    const leftLeg = new THREE.Mesh(legGeo, bodyMat);
+    leftLeg.position.set(-0.48, 0.45, 0);
+    leftLeg.castShadow = true;
+    group.add(leftLeg);
+
+    const rightLeg = new THREE.Mesh(legGeo, bodyMat);
+    rightLeg.position.set(0.48, 0.45, 0);
+    rightLeg.castShadow = true;
+    group.add(rightLeg);
+
+    group.userData = { leftLeg, rightLeg, phase: Math.random() * Math.PI * 2 };
+    return group;
+}
+
+// Particle burst effect when collecting a star
+function spawnStarParticles(pos) {
+    if (window.IQ?.calm) return;
+    const colors = [0xfef08a, 0xfacc15, 0xfb923c, 0xffffff];
+    for (let i = 0; i < 16; i++) {
+        const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.22, 0),
+            new THREE.MeshBasicMaterial({ color: colors[i % colors.length] })
+        );
+        mesh.position.copy(pos);
+        scene.add(mesh);
+        particles.push({
+            mesh,
+            vx: (Math.random() - 0.5) * 9,
+            vy: 3 + Math.random() * 6,
+            vz: (Math.random() - 0.5) * 9,
+            life: 1
+        });
+    }
+}
+
+// 3D confetti celebration for winning
+function spawnConfetti() {
+    if (window.IQ?.calm) return;
+    const colors = [0xef4444, 0xfacc15, 0x3b82f6, 0x4ade80, 0xf472b6, 0xa855f7];
+    for (let i = 0; i < 4; i++) {
+        const mesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.35, 0.2),
+            new THREE.MeshBasicMaterial({
+                color: colors[Math.floor(Math.random() * colors.length)],
+                side: THREE.DoubleSide
+            })
+        );
+        mesh.position.set(
+            carGroup.position.x + (Math.random() - 0.5) * 16,
+            10 + Math.random() * 4,
+            carGroup.position.z + (Math.random() - 0.5) * 10
+        );
+        scene.add(mesh);
+        confetti.push({
+            mesh,
+            vx: (Math.random() - 0.5) * 2.5,
+            vy: -(2.5 + Math.random() * 3),
+            vz: (Math.random() - 0.5) * 2.5,
+            rx: Math.random() * 5,
+            ry: Math.random() * 5
+        });
+    }
+}
+
+// --- 7. CONTROLS & UI ---
+const startScreen = document.getElementById('start-screen');
+const winScreen = document.getElementById('win-screen');
+const hudLayer = document.getElementById('hud-layer');
+const scoreText = document.getElementById('score-text');
+const progressFill = document.getElementById('progress-fill');
+const toastEl = document.getElementById('toast-message');
+const soundBtn = document.getElementById('sound-btn');
+const touchHint = document.getElementById('touch-hint');
+let hintTimeout = null;
+
+function showToast(text, color = '#ffffff') {
+    toastEl.textContent = text;
+    toastEl.style.color = color;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+        toastEl.classList.remove('show');
+    }, 950);
+}
+
+function updateScoreUI() {
+    window.IQ?.progress(score, GOAL_STARS);
+    scoreText.textContent = `${score} / ${GOAL_STARS}`;
+    progressFill.style.width = `${Math.min(100, (score / GOAL_STARS) * 100)}%`;
+}
+
+function moveLeft() {
+    if (gameState !== 'playing') return;
+    if (currentLane > 0) {
+        currentLane--;
+        sound.playSwoosh();
+    }
+}
+
+function moveRight() {
+    if (gameState !== 'playing') return;
+    if (currentLane < 2) {
+        currentLane++;
+        sound.playSwoosh();
+    }
+}
+
+// Arrow keys / A / D (for desktop play)
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+});
+
+// Direct touch controls (Swipe/Drag & Tap) optimized for iPad
+let pointerActive = false;
+let pointerStartX = 0;
+let pointerMoved = false;
+
+function handlePointerDown(e) {
+    if (gameState !== 'playing') return;
+    // Ignore if tapping the sound button
+    if (e.target.closest('#sound-btn')) return;
+
+    sound.init();
+    pointerActive = true;
+    pointerMoved = false;
+    pointerStartX = e.clientX;
+}
+
+function handlePointerMove(e) {
+    if (!pointerActive || gameState !== 'playing') return;
+    const dx = e.clientX - pointerStartX;
+    // Swipe/drag horizontally more than 42px to switch lanes immediately
+    if (Math.abs(dx) > 42) {
+        if (dx < 0) moveLeft();
+        else moveRight();
+        pointerStartX = e.clientX;
+        pointerMoved = true;
+    }
+}
+
+function handlePointerUp(e) {
+    if (!pointerActive || gameState !== 'playing') return;
+    pointerActive = false;
+
+    // If just tapping without dragging, steer based on left/right half of screen
+    if (!pointerMoved) {
+        const midX = window.innerWidth / 2;
+        if (e.clientX < midX) moveLeft();
+        else moveRight();
+    }
+}
+
+// Attach touch events to canvas and prevent default Safari scroll/zoom on iPad
+canvas.addEventListener('pointerdown', handlePointerDown);
+window.addEventListener('pointermove', handlePointerMove);
+window.addEventListener('pointerup', handlePointerUp);
+window.addEventListener('pointercancel', () => { pointerActive = false; });
+
+document.addEventListener('touchmove', (e) => {
+    if (gameState === 'playing') e.preventDefault();
+}, { passive: false });
+
+document.addEventListener('gesturestart', (e) => { if (e.target.closest('canvas')) e.preventDefault(); }, { passive: false });
+
+// Ride selection; the last one picked is remembered for next time
+const vehicleButtons = document.querySelectorAll('.vehicle-btn');
+function markVehicle() {
+    vehicleButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vehicle === selectedVehicleKey)));
+}
+markVehicle();
+vehicleButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+        selectedVehicleKey = btn.dataset.vehicle;
+        selectVehicle(selectedVehicleKey);
+        markVehicle();
+        window.IQ?.store.set(VEHICLE_KEY, selectedVehicleKey);
+        sound.init();
+        sound.playRide(selectedVehicleKey);
+    });
+});
+
+// Colour selection on the start screen
+document.querySelectorAll('.color-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        sound.init();
+        sound.playSwoosh();
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedColorKey = btn.dataset.color;
+        carBodyMaterial.color.setHex(CAR_COLORS[selectedColorKey]);
+    });
+});
+
+// Map selection on the start screen & update 3D scene colors immediately
+function applyMapTheme(mapKey) {
+    const theme = MAP_THEMES[mapKey] || MAP_THEMES.park;
+    scene.background.setHex(theme.sky);
+    scene.fog.color.setHex(theme.fog);
+    grassMat.color.setHex(theme.grass);
+    roadMat.color.setHex(theme.road);
+    redCurbMat.color.setHex(theme.curbA);
+    whiteCurbMat.color.setHex(theme.curbB);
+    hillMat1.color.setHex(theme.hill1);
+    hillMat2.color.setHex(theme.hill2);
+    sunMesh.material.color.setHex(theme.sun);
+}
+
+document.querySelectorAll('.map-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        sound.init();
+        sound.playSwoosh();
+        document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedMapKey = btn.dataset.map;
+        applyMapTheme(selectedMapKey);
+    });
+});
+
+// Toggle sound on/off
+soundBtn.addEventListener('click', () => {
+    sound.init();
+    soundBtn.textContent = sound.toggle() ? '🔊' : '🔇';
+});
+
+function clearTrack() {
+    [stars, obstacles, dinos, confetti].forEach(list => {
+        list.forEach(item => scene.remove(item.mesh));
+        list.length = 0;
+    });
+}
+
+// Back to the start screen to pick another ride
+function openMenu() {
+    clearTrack();
+    carGroup.rotation.set(0, 0, 0);
+    gameState = 'menu';
+    winScreen.classList.add('hidden');
+    hudLayer.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    menuFit = menuView();
+}
+
+// Start game / Play again
+function startGame() {
+    sound.init();
+    sound.playStar();
+
+    score = 0;
+    currentLane = 1;
+    bumpTimer = 0;
+    speed = baseSpeed;
+    halfWayCelebrated = false;
+    dinoSpawnTimer = 2.5;
+    updateScoreUI();
+
+    clearTrack();
+    carGroup.rotation.set(0, 0, 0);
+    carGroup.position.set(LANES[1], 0, 0);
+
+    gameState = 'playing';
+    startScreen.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    hudLayer.classList.remove('hidden');
+
+    // Show swipe/tap hand hint for the first 4 seconds of the race
+    touchHint.classList.add('show');
+    clearTimeout(hintTimeout);
+    hintTimeout = setTimeout(() => {
+        touchHint.classList.remove('show');
+    }, 4000);
+}
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('play-again-btn').addEventListener('click', startGame);
+document.getElementById('change-ride-btn').addEventListener('click', openMenu);
+document.getElementById('menu-btn').addEventListener('click', openMenu);
+
+// Keeps the ride in the gap between the pickers, whatever the screen shape
+const startTop = document.querySelector('.start-top');
+const startBottom = document.querySelector('.start-bottom');
+let viewShift = 0;
+function menuView() {
+    const h = window.innerHeight;
+    const top = startTop.getBoundingClientRect().bottom;
+    const bottom = startBottom.getBoundingClientRect().top;
+    const gap = Math.max(80, bottom - top);
+    return {
+        shift: h / 2 - (top + bottom) / 2,
+        zoom: Math.max(1, (h / gap) * 0.62, 0.68 / camera.aspect)
+    };
+}
+function shiftView(target, dt) {
+    if (viewShift === target) return;
+    viewShift += (target - viewShift) * Math.min(1, dt * 6);
+    if (Math.abs(target - viewShift) < 0.5) viewShift = target;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (viewShift) camera.setViewOffset(w, h, 0, viewShift, w, h);
+    else camera.clearViewOffset();
+}
+
+// Responsive resize handler
+let menuFit = menuView();
+shiftView(menuFit.shift, 1);
+window.addEventListener('load', () => { menuFit = menuView(); }); // Saved stars add a little height
+window.addEventListener('resize', () => {
+    if (gameState === 'menu') menuFit = menuView();
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (viewShift) camera.setViewOffset(window.innerWidth, window.innerHeight, 0, viewShift, window.innerWidth, window.innerHeight);
+});
+
+// --- 8. UPDATE & RENDER LOOP ---
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    let lean = 0;
+    shiftView(gameState === 'menu' ? menuFit.shift : 0, dt);
+
+    if (gameState === 'menu') {
+        // Slowly spin the picked ride in the center for preview
+        carGroup.rotation.y += dt * 0.9;
+        carGroup.position.set(0, Math.sin(clock.elapsedTime * 2.5) * 0.06, 0);
+        camera.position.lerp(new THREE.Vector3(0, 1.4 + 1.8 * menuFit.zoom, 6.4 * menuFit.zoom), dt * 4);
+        camera.lookAt(0, 1.4, 0);
+    } else if (gameState === 'playing') {
+        // Camera follows behind the car
+        camera.position.lerp(new THREE.Vector3(carGroup.position.x * 0.35, 6.2, 11.2), dt * 5);
+        camera.lookAt(carGroup.position.x * 0.2, 0.8, -8);
+
+        // Smooth lane change with gentle tilt
+        const targetX = LANES[currentLane];
+        const diffX = targetX - carGroup.position.x;
+        carGroup.position.x += diffX * Math.min(1, dt * 11);
+        carGroup.rotation.z = -diffX * 0.09;
+        carGroup.rotation.y = -diffX * 0.06;
+        lean = THREE.MathUtils.clamp(diffX / 3.6, -1, 1);
+
+        // Gentle bounce effect after bumping an obstacle (NO Game Over)
+        if (bumpTimer > 0) {
+            bumpTimer -= dt;
+            carGroup.position.y = Math.abs(Math.sin(bumpTimer * 24)) * 0.55;
+            speed = baseSpeed * 0.65;
+        } else {
+            carGroup.position.y = 0;
+            speed = baseSpeed;
+        }
+
+        // Scroll road, curbs, trees, and hills for speed effect
+        const moveZ = speed * dt;
+        curbs.forEach(c => {
+            c.position.z += moveZ;
+            if (c.position.z > 16) c.position.z -= 48 * 4;
+        });
+        laneLines.forEach(l => {
+            l.position.z += moveZ;
+            if (l.position.z > 16) l.position.z -= 32 * 6;
+        });
+        sceneries.forEach(s => {
+            s.position.z += moveZ;
+            if (s.position.z > 18) s.position.z -= 36 * 4.2;
+        });
+        hills.forEach(h => {
+            h.position.z += moveZ * 0.35;
+            if (h.position.z > 24) h.position.z -= 12 * 16;
+        });
+
+        // Spawn golden 3D stars
+        starSpawnTimer -= dt;
+        if (starSpawnTimer <= 0) {
+            starSpawnTimer = 1.05;
+            const lane = Math.floor(Math.random() * 3);
+            const starMesh = createStar3D();
+            starMesh.position.set(LANES[lane], 1.3, -110);
+            scene.add(starMesh);
+            stars.push({ mesh: starMesh, lane });
+        }
+
+        // Spawn cute obstacles (spaced out and easy to dodge)
+        obsSpawnTimer -= dt;
+        if (obsSpawnTimer <= 0) {
+            obsSpawnTimer = 2.4;
+            const lane = Math.floor(Math.random() * 3);
+            const types = ['cone', 'rock', 'puddle'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            const obsMesh = createObstacle3D(type);
+            obsMesh.position.set(LANES[lane], 0, -115);
+            scene.add(obsMesh);
+            obstacles.push({ mesh: obsMesh, lane, hit: false });
+        }
+
+        // Spawn oncoming 3D dinosaurs (always leaving 1-2 safe lanes)
+        dinoSpawnTimer -= dt;
+        if (dinoSpawnTimer <= 0) {
+            dinoSpawnTimer = 4.2 + Math.random() * 1.8;
+            const lane = Math.floor(Math.random() * 3);
+            const dinoMesh = createDino3D();
+            dinoMesh.position.set(LANES[lane], 0, -120);
+            scene.add(dinoMesh);
+            dinos.push({ mesh: dinoMesh, lane, hit: false, walkSpeed: 7 + Math.random() * 3 });
+        }
+
+        // Update & check star collection
+        for (let i = stars.length - 1; i >= 0; i--) {
+            const s = stars[i];
+            s.mesh.position.z += moveZ;
+            s.mesh.rotation.y += dt * 3.2;
+
+            const distX = Math.abs(s.mesh.position.x - carGroup.position.x);
+            const distZ = Math.abs(s.mesh.position.z - carGroup.position.z);
+            if (distX < 1.8 && distZ < 2.3) {
+                score++;
+                updateScoreUI();
+                sound.playStar();
+                spawnStarParticles(s.mesh.position);
+                if (score === 25 && !halfWayCelebrated) {
+                    halfWayCelebrated = true;
+                    showToast('Awesome! Halfway there!', '#4ade80');
+                } else {
+                    showToast('+1 ⭐', '#fde047');
+                }
+                scene.remove(s.mesh);
+                stars.splice(i, 1);
+
+                if (score >= GOAL_STARS) {
+                    gameState = 'win';
+                    sound.playWin();
+                    hudLayer.classList.add('hidden');
+                    winScreen.classList.remove('hidden');
+                }
+                continue;
+            }
+
+            if (s.mesh.position.z > 14) {
+                scene.remove(s.mesh);
+                stars.splice(i, 1);
+            }
+        }
+
+        // Update & check obstacle bumps
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            const o = obstacles[i];
+            o.mesh.position.z += moveZ;
+
+            if (!o.hit) {
+                const distX = Math.abs(o.mesh.position.x - carGroup.position.x);
+                const distZ = Math.abs(o.mesh.position.z - carGroup.position.z);
+                if (distX < 1.55 && distZ < 2.0) {
+                    o.hit = true;
+                    bumpTimer = 0.7;
+                    sound.playBump();
+                    showToast('Oops! Keep going!', '#ffffff');
+                    scene.remove(o.mesh);
+                    obstacles.splice(i, 1);
+                    continue;
+                }
+            }
+
+            if (o.mesh.position.z > 14) {
+                scene.remove(o.mesh);
+                obstacles.splice(i, 1);
+            }
+        }
+
+        // Update & check oncoming 3D dinosaurs
+        for (let i = dinos.length - 1; i >= 0; i--) {
+            const d = dinos[i];
+            d.mesh.position.z += moveZ + d.walkSpeed * dt;
+
+            // Fun waddling walk animation
+            const t = clock.elapsedTime * 10 + d.mesh.userData.phase;
+            d.mesh.userData.leftLeg.rotation.x = Math.sin(t) * 0.65;
+            d.mesh.userData.rightLeg.rotation.x = -Math.sin(t) * 0.65;
+            d.mesh.rotation.z = Math.sin(t) * 0.08;
+            d.mesh.position.y = Math.abs(Math.sin(t)) * 0.12;
+
+            if (!d.hit) {
+                const distX = Math.abs(d.mesh.position.x - carGroup.position.x);
+                const distZ = Math.abs(d.mesh.position.z - carGroup.position.z);
+                if (distX < 1.85 && distZ < 2.5) {
+                    d.hit = true;
+                    bumpTimer = 0.85;
+                    sound.playDinoRoar();
+                    showToast('Whoa! Hey there, dino!', '#fde047');
+                    spawnStarParticles(d.mesh.position);
+                    // Gently bounce the car into a neighboring lane for fun
+                    if (currentLane === 0) currentLane = 1;
+                    else if (currentLane === 2) currentLane = 1;
+                    else currentLane = Math.random() > 0.5 ? 0 : 2;
+                    continue;
+                }
+            }
+
+            if (d.mesh.position.z > 16) {
+                scene.remove(d.mesh);
+                dinos.splice(i, 1);
+            }
+        }
+    } else if (gameState === 'win') {
+        // Victory car spin & falling confetti
+        carGroup.rotation.y += dt * 2.5;
+        carGroup.position.y = Math.abs(Math.sin(clock.elapsedTime * 4)) * 0.45;
+        camera.position.lerp(new THREE.Vector3(0, 4.8, 9.2), dt * 3);
+        camera.lookAt(carGroup.position.x, 1.0, carGroup.position.z);
+
+        if (Math.random() < 0.45) spawnConfetti();
+    }
+
+    // Wheels, legs, lights and flames
+    vehicle.move({ dt, time: clock.elapsedTime, speed: gameState === 'playing' ? speed : 7, lean });
+
+    // Gently drifting white clouds
+    clouds.forEach(c => {
+        c.mesh.position.x += c.speed * dt;
+        if (c.mesh.position.x > 55) c.mesh.position.x = -55;
+    });
+
+    // Update star burst particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.vy -= 14 * dt;
+        p.life -= dt * 1.8;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            particles.splice(i, 1);
+        }
+    }
+
+    // Update 3D confetti
+    for (let i = confetti.length - 1; i >= 0; i--) {
+        const c = confetti[i];
+        c.mesh.position.x += c.vx * dt;
+        c.mesh.position.y += c.vy * dt;
+        c.mesh.position.z += c.vz * dt;
+        c.mesh.rotation.x += c.rx * dt;
+        c.mesh.rotation.y += c.ry * dt;
+        if (c.mesh.position.y < -1) {
+            scene.remove(c.mesh);
+            confetti.splice(i, 1);
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>

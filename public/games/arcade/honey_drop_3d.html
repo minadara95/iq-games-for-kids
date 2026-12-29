@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Honey Drop 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Swipe through the ropes so the honey drops into the hungry bear's mouth.
+// Bubbles lift it, cushions throw it, and fans blow it sideways.
+const { COLORS, world } = Kit;
+// ---------- Physics: fixed steps, so a level plays the same everywhere ----------
+const STEP = 1 / 120;
+const GRAVITY = 7;
+const HONEY = 0.3; // radius
+const HALF = 3.2; // half the width of the room
+const TOP = 9;
+function newRun(level) {
+    const run = { x: level.p[0], y: level.p[1], vx: 0, vy: 0, t: 0, ropes: level.r.map((r) => ({ x: r[0], y: r[1], l: r[2], cut: false })), bubble: -1, used: new Set(), stars: new Set(), out: false, fed: false, hit: null };
+    return run;
+}
+function cutRope(run, i) { run.ropes[i].cut = true; }
+function popBubble(run) { run.bubble = -1; }
+function tick(run, level) {
+    const flying = run.bubble >= 0;
+    let ax = 0;
+    let ay = flying ? 3 : -GRAVITY;
+    for (const [side, y, h] of level.w || []) if (Math.abs(run.y - y) < h) ax += side * 6;
+    run.vx += ax * STEP;
+    run.vy += ay * STEP;
+    const drag = flying ? 0.982 : 0.9994;
+    run.vx *= drag;
+    run.vy *= drag;
+    run.x += run.vx * STEP;
+    run.y += run.vy * STEP;
+    // A rope only pulls when it is tight
+    for (let k = 0; k < 3; k++) for (const r of run.ropes) {
+        if (r.cut) continue;
+        const [dx, dy] = [run.x - r.x, run.y - r.y];
+        const d = Math.hypot(dx, dy);
+        if (d <= r.l) continue;
+        const [nx, ny] = [dx / d, dy / d];
+        run.x = r.x + nx * r.l;
+        run.y = r.y + ny * r.l;
+        const out = run.vx * nx + run.vy * ny;
+        if (out > 0) { run.vx -= out * nx; run.vy -= out * ny; }
+    }
+    // Cushions throw the honey back, always equally hard
+    run.hit = null;
+    (level.c || []).forEach(([x, y, a], i) => {
+        const [nx, ny] = [-Math.sin(a), Math.cos(a)];
+        const [dx, dy] = [run.x - x, run.y - y];
+        const high = dx * nx + dy * ny;
+        const along = dx * ny - dy * nx;
+        const speed = run.vx * nx + run.vy * ny;
+        if (high > -0.1 && high < HONEY + 0.2 && Math.abs(along) < 0.8 && speed < 0) {
+            run.vx += (6 - speed) * nx;
+            run.vy += (6 - speed) * ny;
+            run.hit = i;
+        }
+    });
+    (level.b || []).forEach(([x, y], i) => {
+        if (!run.used.has(i) && run.bubble < 0 && Math.hypot(run.x - x, run.y - y) < 0.62) { run.used.add(i); run.bubble = i; run.vx *= 0.3; run.vy *= 0.3; }
+    });
+    (level.s || []).forEach(([x, y], i) => { if (Math.hypot(run.x - x, run.y - y) < 0.62) run.stars.add(i); });
+    if (level.g && Math.hypot(run.x - level.g[0], run.y - level.g[1]) < 0.68) run.fed = true;
+    if (Math.abs(run.x) > HALF + 0.6 || run.y < -1 || run.y > TOP + 1.5) run.out = true;
+    run.t += STEP;
+}
+
+// p honey, r ropes [x, y, length], b bubbles, c cushions [x, y, turn], w fans [side, height, reach],
+// s stars, g bear, a one good way to play it [seconds, rope number or -1 to pop the bubble]
+const LEVELS = [
+    {"p":[1.57,6.56],"r":[[1.57,8.1,1.54]],"s":[[1.57,5.65],[1.57,4.52],[1.57,2.59]],"g":[1.57,0.57],"a":[[0.5,0]]},
+    {"p":[-0.55,6.54],"r":[[-0.55,7.93,1.39]],"s":[[-0.55,5.63],[-0.55,4.5],[-0.55,2.57]],"g":[-0.55,0.55],"a":[[0.5,0]]},
+    {"p":[0.29,5.94],"r":[[1.37,8.09,2.41],[-2.53,8.03,3.51]],"s":[[1.4,5.68],[2.33,5.88],[2.43,4.66]],"g":[2.49,1.09],"a":[[0.5,1],[2.32,0]]},
+    {"p":[-0.99,5.5],"r":[[-0.99,7.52,2.02],[0.43,7.88,2.84]],"s":[[0.29,5.04],[1.61,5.3],[1.94,4.4]],"g":[2.16,1.04],"a":[[0.5,0],[2.4,1]]},
+    {"p":[-0.16,6.25],"r":[[-1.15,8.37,2.34],[0.62,7.53,1.5]],"s":[[-1.24,6.03],[-2.04,6.21],[-2.05,4.84]],"g":[-2.03,1.07],"a":[[0.5,1],[2.34,0]]},
+    {"p":[0.92,5.97],"r":[[1.96,7.54,1.88],[-0.4,8.54,2.89]],"s":[[-0.27,5.65],[-1.48,5.86],[-1.83,4.79]],"g":[-2.07,1.26],"a":[[0.5,0],[2.39,1]]},
+    {"p":[-1.4,5.11],"r":[[0.22,7.81,3.15],[-1.86,7.63,2.56]],"s":[[-0.11,4.68],[1.39,4.88],[2.02,4.18]],"g":[2.48,1.12],"a":[[0.5,1],[2.35,0]]},
+    {"p":[-0.21,6.1],"r":[[-0.52,8.24,2.16],[2.58,7.42,3.22],[1.07,8.17,2.43]],"s":[[1.96,5.91],[0.71,5.77],[-0.3,5.28]],"g":[-0.92,1.5],"a":[[0.5,0],[2.1,1],[3.93,2]]},
+    {"p":[-0.89,5.74],"r":[[0.37,8.42,2.96],[2.29,8.35,4.56],[-2.26,8.28,2.88]],"s":[[1.03,5.54],[0.15,5.47],[-0.91,4.64]],"g":[-1.73,1.44],"a":[[0.5,2],[2.2,1],[3.92,0]]},
+    {"p":[0.33,6.2],"r":[[-2.58,7.98,3.45],[0.33,7.83,1.63],[-1.26,7.97,2.46]],"s":[[-2.48,5.83],[-0.93,5.53],[0.72,4.86]],"g":[1.39,1.76],"a":[[0.5,1],[2.2,0],[3.91,2]]},
+    {"p":[0.19,6.55],"r":[[0.19,7.6,1.05]],"b":[[0.31,4.05]],"s":[[0.19,4.43],[0.19,5.27],[0.19,3.12]],"g":[0.19,0.72],"a":[[0.5,0],[2.89,-1]]},
+    {"p":[-0.18,6.19],"r":[[-0.18,8.06,1.87]],"b":[[-0.23,3.77]],"s":[[-0.18,4.17],[-0.18,4.99],[-0.18,3.27]],"g":[-0.18,0.72],"a":[[0.5,0],[2.86,-1]]},
+    {"p":[-0.21,6.35],"r":[[-0.21,7.84,1.49]],"b":[[-0.11,2.88]],"s":[[-0.21,3.16],[-0.21,4.15],[-0.21,2.08]],"g":[-0.21,0.89],"a":[[0.5,0],[3.08,-1]]},
+    {"p":[-0.07,6.27],"r":[[-0.07,7.91,1.64]],"b":[[-0.1,3]],"s":[[-0.07,3.29],[-0.07,4.23],[-0.07,2.41]],"g":[-0.07,0.71],"a":[[0.5,0],[2.98,-1]]},
+    {"p":[1.04,6.13],"r":[[-0.28,8.39,2.62],[1.37,8.15,2.05]],"b":[[-1.88,4.03]],"s":[[-1.33,5.98],[-2.13,4.56],[-2.17,5.63]],"g":[-2.18,1.21],"a":[[0.5,1],[2.06,0],[4.32,-1]]},
+    {"p":[-0.98,6.12],"r":[[-0.98,8.43,2.31],[2.04,7.48,3.93]],"b":[[-0.92,3.01]],"s":[[-0.98,4.45],[-0.98,3.35],[-0.98,2.33]],"g":[-0.98,1.22],"a":[[0.5,1],[2.13,0],[4.56,-1]]},
+    {"p":[0.13,6.03],"r":[[0.5,8.06,2.06],[-1.89,8.42,3.13]],"b":[[-0.86,4.01],[1.3,3.24]],"s":[[0.84,5.72],[0.86,3.43],[0.86,4.6]],"g":[0.86,0.61],"a":[[0.5,1],[2.17,0],[4.58,-1]]},
+    {"p":[0.39,5.15],"r":[[-1.58,7.8,3.3],[1.08,7.73,2.67]],"b":[[1.53,3.78]],"s":[[1.64,5.12],[1.86,4.34],[1.87,3.03]],"g":[1.87,0.95],"a":[[0.5,0],[2.28,1],[4.45,-1]]},
+    {"p":[-0.96,5.83],"r":[[1.08,8.59,3.7],[-0.96,8.42,2.59]],"b":[[1.86,1.58],[-1.28,3.18]],"s":[[-0.96,4.77],[-0.96,3.48],[-0.96,2.24]],"g":[-0.96,0.96],"a":[[0.5,0],[2.21,1],[4.61,-1]]},
+    {"p":[1,5.47],"r":[[-2.25,8.33,4.33],[1.43,8.59,3.15]],"b":[[1.6,3.54],[-0.47,2.95]],"s":[[1.81,5.45],[1.95,3.88],[1.96,2.95]],"g":[1.96,1.53],"a":[[0.5,0],[2.36,1],[4.53,-1]]},
+    {"p":[-0.34,6.33],"r":[[-0.34,7.57,1.24]],"c":[[-0.23,1.67,-0.01]],"s":[[-0.23,4.56],[-0.05,3.75],[0.57,4.43]],"g":[0.82,0.82],"a":[[0.5,0]]},
+    {"p":[0.3,6.51],"r":[[0.3,8.13,1.62]],"c":[[0.15,2.11,0.01]],"s":[[0.19,5.03],[0.04,3.74],[-0.61,4.82]],"g":[-0.86,1.02],"a":[[0.5,0]]},
+    {"p":[0.47,6.34],"r":[[0.47,7.72,1.38]],"c":[[0.56,1.89,0.01]],"s":[[0.36,4.8],[0.18,3.93],[-0.45,4.6]],"g":[-0.7,0.59],"a":[[0.5,0]]},
+    {"p":[1.57,5.9],"r":[[1.57,8.2,2.3]],"c":[[1.37,2.39,0.01]],"s":[[1.44,5.11],[1.31,4.23],[0.64,4.7]],"g":[0.43,0.81],"a":[[0.5,0]]},
+    {"p":[-0.93,4.69],"r":[[-1.19,7.88,3.2],[2.39,8.35,4.94]],"c":[[-1.73,2.24,-0.21]],"s":[[-1.42,4.07],[-1.31,3.26],[0.52,4.64]],"g":[1.9,1.18],"a":[[0.5,1],[1.81,0]]},
+    {"p":[0.5,5.98],"r":[[-2.59,7.82,3.59],[1.07,7.9,2]],"c":[[-0.37,2.82,0.04],[2.36,0.74,0.57]],"s":[[1.27,5.8],[1.8,4.25],[1,1.76]],"g":[-2.25,1.62],"a":[[0.5,0],[1.39,1]]},
+    {"p":[-0.52,5.03],"r":[[-0.17,8.36,3.35],[-2.52,7.94,3.53]],"c":[[2.35,2.72,0.43],[0.29,1.86,0.16]],"s":[[0.19,4.63],[0.26,3.48],[-1.26,4.54]],"g":[-2.43,1.66],"a":[[0.5,1],[2.3,0]]},
+    {"p":[0.13,6.11],"r":[[-2.28,7.88,2.99],[0.63,8.41,2.35]],"c":[[-0.45,2.9,0.37],[1.59,0.51,-0.03]],"s":[[0.95,6.08],[1.31,3.6],[2.08,3.34]],"g":[2.47,1.55],"a":[[0.5,0],[2.09,1]]},
+    {"p":[1.23,4.27],"r":[[1.23,7.58,3.31],[2.64,8.31,5.3]],"c":[[2.21,2.81,0.15],[0.44,2.48,0.28]],"s":[[1.48,5.58],[1.66,3.26],[0.11,5.36]],"g":[-1.06,1.8],"a":[[0.5,0],[2.28,1]]},
+    {"p":[1.76,5.6],"r":[[0.51,8.06,2.76],[2.65,8.14,2.69]],"c":[[-1.68,0.94,-0.56],[-2.06,2.63,0.56]],"s":[[0.29,5.31],[-0.7,5.39],[-1.23,1.7]],"g":[2.5,1.82],"a":[[0.5,1],[2.25,0]]},
+    {"p":[-0.47,6.6],"r":[[-0.47,7.77,1.17]],"w":[[1,1.62,0.79]],"s":[[-0.47,5.69],[-0.47,4.56],[-0.47,2.63]],"g":[-0.33,0.61],"a":[[0.5,0]]},
+    {"p":[-1.17,6.55],"r":[[-1.17,7.75,1.2]],"w":[[1,4.05,0.61]],"s":[[-1.17,5.04],[-1.12,3.95],[-0.88,2.58]],"g":[-0.58,0.56],"a":[[0.5,0]]},
+    {"p":[-0.29,6.56],"r":[[-0.29,8.05,1.49]],"w":[[-1,4.59,0.99]],"s":[[-0.29,5.65],[-0.46,4.52],[-1.11,2.59]],"g":[-1.69,0.57],"a":[[0.5,0]]},
+    {"p":[-0.49,6.54],"r":[[-0.49,7.99,1.45]],"w":[[1,1.73,0.73]],"s":[[-0.49,5.63],[-0.49,4.5],[-0.49,2.57]],"g":[-0.33,0.55],"a":[[0.5,0]]},
+    {"p":[-1.47,5],"r":[[-0.27,8.46,3.66],[-1.63,8.39,3.39]],"w":[[-1,3.11,0.83]],"s":[[-0.58,4.81],[0.5,4.88],[1.1,3.91]],"g":[0.69,0.55],"a":[[0.5,1],[2.37,0]]},
+    {"p":[0.71,5.56],"r":[[-2.17,7.67,3.57],[1.71,7.91,2.55]],"w":[[-1,2.33,0.66]],"s":[[1.72,5.36],[2.58,5.51],[2.68,4.33]],"g":[2.47,0.71],"a":[[0.5,0],[2.37,1]]},
+    {"p":[1.62,5.47],"r":[[-0.43,8.49,3.65],[1.93,8.22,2.77]],"w":[[1,3.92,0.82]],"s":[[0.09,4.88],[-1.79,5.1],[-2.77,4.13]],"g":[-2.26,0.57],"a":[[0.5,1],[2.34,0]]},
+    {"p":[0.52,5.91],"r":[[1.28,7.59,1.85],[-0.81,8.54,2.95]],"w":[[1,2.85,0.85]],"s":[[-0.69,5.59],[-1.89,5.8],[-2.31,4.5]],"g":[-2.12,0.69],"a":[[0.5,0],[2.36,1]]},
+    {"p":[-1.54,6.34],"r":[[-2.17,7.92,1.7],[-0.51,8.53,2.42]],"w":[[-1,1.75,0.73]],"s":[[-0.43,6.11],[0.42,6.3],[0.47,4.77]],"g":[0.34,0.7],"a":[[0.5,0],[2.35,1]]},
+    {"p":[-0.18,6.06],"r":[[-0.18,8.31,2.25],[1.27,8.55,3.1]],"w":[[-1,4.13,0.99]],"s":[[1.06,5.46],[2.49,5.7],[2.85,3.84]],"g":[1.98,0.75],"a":[[0.5,0],[2.38,1]]},
+    {"p":[1.29,5.58],"r":[[1.29,8.15,2.57]],"b":[[1,3.37]],"c":[[0.93,1.42,-0.12]],"w":[[-1,2.05,0.68]],"s":[[1.29,4.29],[1.09,3.41],[-0.08,4.15]],"g":[-1.13,1.57],"a":[[0.5,0],[2.24,-1]]},
+    {"p":[0.17,6.3],"r":[[0.17,7.87,1.57]],"b":[[0.11,4.87]],"c":[[0.18,1.21,0.46]],"w":[[1,2.47,1]],"s":[[0.17,5.54],[-0.05,2.13],[-0.99,2.7]],"g":[1.56,1.69],"a":[[0.5,0],[2.49,-1]]},
+    {"p":[1.33,5.77],"r":[[1.33,7.52,1.75]],"b":[[1.2,4.33]],"c":[[1.61,1.76,-0.42]],"w":[[-1,3.14,0.94]],"s":[[1.33,4.87],[2.04,3.81],[1.52,3.13]],"g":[-0.41,1.36],"a":[[0.5,0],[2.46,-1]]},
+    {"p":[0.53,5.41],"r":[[0.53,8.18,2.77]],"b":[[0.29,3.83]],"c":[[0.84,0.96,-0.21]],"w":[[-1,1.93,0.87]],"s":[[0.53,4.54],[0.61,3.4],[0.42,2.43]],"g":[-0.75,1.42],"a":[[0.5,0],[2.4,-1]]},
+    {"p":[0.09,6.11],"r":[[1.88,7.65,2.65],[0.09,7.72,1.61]],"b":[[-1.23,4.47]],"c":[[-0.21,2.09,0.29]],"w":[[1,2.21,0.76]],"s":[[0.09,5.17],[-0.9,4.03],[-1.23,5.1]],"g":[-1.06,0.96],"a":[[0.5,0],[1.86,1],[4.12,-1]]},
+    {"p":[0.95,5.31],"r":[[-1.68,7.97,3.74],[1.46,8.41,3.14]],"b":[[-0.31,3.49]],"c":[[1.96,2.16,0.45],[-1.54,2.45,0.43]],"w":[[-1,2.05,0.8]],"s":[[1.87,5.3],[-0.03,4.02],[-0.59,5.45]],"g":[-0.85,1.24],"a":[[0.5,0],[2.34,1],[4.93,-1]]},
+    {"p":[-0.15,4.66],"r":[[-2.02,7.61,3.83],[-0.15,8.13,3.47]],"b":[[2.04,3.04]],"c":[[-1.92,0.51,0.16],[0.11,0.88,-0.16]],"w":[[1,2.11,0.72]],"s":[[-0.15,3.69],[1.79,3.06],[2.23,4.85]],"g":[2.5,1.21],"a":[[0.5,0],[2.16,1],[5.05,-1]]},
+    {"p":[0.45,4.69],"r":[[0.45,7.55,2.86],[1.87,8.18,4.08]],"b":[[-0.8,2.8],[1.7,3.27]],"c":[[-2.28,2.13,-0.62],[1.47,0.57,0.07]],"w":[[1,2.11,0.68]],"s":[[0.45,3.9],[1.28,2.93],[1.55,4.57]],"g":[1.67,1.85],"a":[[0.5,1],[2,0],[4.81,-1]]},
+    {"p":[-0.43,5.44],"r":[[-0.88,8.05,2.65],[1.91,7.59,3.18]],"b":[[-0.04,2.87],[1.83,4.02]],"c":[[-0.47,1.14,0.07],[-1.98,2.99,-0.62]],"w":[[1,1.87,0.64]],"s":[[-1.24,5.13],[1.51,4.08],[1.94,5.2]],"g":[2.1,1.68],"a":[[0.5,1],[1.76,0],[4.28,-1]]},
+    {"p":[-0.84,6.38],"r":[[-2.2,7.94,2.24],[-0.84,8.05,1.67]],"b":[[-0.6,3.1],[-2.4,4.06]],"c":[[2,0.94,-0.59],[-1.7,1.72,0.19]],"w":[[1,2.3,0.8]],"s":[[-0.84,5.09],[-0.84,3.34],[-0.84,4.27]],"g":[-0.39,0.98],"a":[[0.5,0],[1.9,1],[4.2,-1]]}
+];
+
+// ---------- Drawing ----------
+let level, run, jar, ropes, stars, bubbles, cushions, bear, held, demo, plays, ended;
+const CENTER = [0, 4.4, 0];
+
+function start(group, at, index) {
+    level = LEVELS[index];
+    plays = 0;
+    ended = false;
+    Kit.add(world, Kit.box(HALF * 2 + 0.6, 10.2, 0.3, 0.12), new Kit.T.MeshBasicMaterial({ color: [0xffedcc, 0xd6f1ff, 0xffe0ee, 0xdff6d8, 0xe9e3ff][group] }), [0, 4.4, -0.9]).receiveShadow = false;
+    Kit.add(world, Kit.box(HALF * 2 + 0.6, 0.4, 2, 0.12), 0xc98246, [0, -0.75, -0.1]);
+    const [gx, gy] = level.g;
+    bear = Kit.group(world, gx, gy - 0.95, 0);
+    Kit.toy('bear', undefined, bear).scale.setScalar(1.35);
+    bear.mouth = Kit.add(bear, Kit.ball(0.17), 0x7a2f2f, [0, 0.62, 0.42], [0, 0, 0], [1, 0.2, 0.5]);
+    if (gy > 0.75) Kit.add(world, Kit.tube(0.55, 0.62, gy - 0.4, 28), 0x9a5b2e, [gx, (gy - 1.5) / 2 + 0.0, 0]);
+    (level.w || []).forEach(([side, y, h]) => {
+        const g = Kit.group(world, -side * (HALF - 0.05), y, 0);
+        Kit.add(g, Kit.tube(0.55, 0.55, 0.3, 28), COLORS.blue, [0, 0, 0], [0, 0, Math.PI / 2]);
+        const blades = Kit.group(g, side * 0.2, 0, 0);
+        [0, 1, 2].forEach((i) => Kit.add(blades, Kit.ball(0.16), 0xffffff, [0, Math.cos(i * 2.1) * 0.24, Math.sin(i * 2.1) * 0.24], [i * 2.1, 0, 0], [0.4, 1.6, 0.8]));
+        Kit.idle((t) => { blades.rotation.x = t * 9; });
+        for (let i = 0; i < 9; i++) {
+            const puff = Kit.add(world, Kit.box(0.5, 0.05, 0.05, 0.02), new Kit.T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }), [0, y + ((i % 3) - 1) * h * 0.7, -0.5]);
+            Kit.idle((t) => { const k = (t * 0.55 + i * 0.29) % 1; puff.position.x = side * (k * 2 - 1) * HALF; puff.material.opacity = 0.8 * Math.sin(k * Math.PI); });
+        }
+    });
+    cushions = (level.c || []).map(([x, y, a]) => {
+        const g = Kit.group(world, x, y, 0);
+        g.rotation.z = a;
+        Kit.add(g, Kit.box(1.5, 0.3, 0.8, 0.13), COLORS.pink, [0, -0.1, 0]);
+        Kit.add(g, Kit.box(1.2, 0.12, 0.6, 0.05), COLORS.yellow, [0, 0.07, 0]);
+        [-0.4, 0.4].forEach((k) => Kit.add(g, Kit.tube(0.1, 0.14, 0.3), 0x8a93b0, [k, -0.36, 0]));
+        return g;
+    });
+    level.r.forEach(([x, y]) => { Kit.add(world, Kit.tube(0.2, 0.2, 0.3), COLORS.red, [x, y, -0.55], [Math.PI / 2, 0, 0]); Kit.add(world, Kit.ball(0.11), 0xffffff, [x, y, -0.36]); });
+    reset();
+    Kit.setTray(Kit.tools([['💡', 'Show me', show], ['🔄', 'Try again', () => { if (!ended) { demo = null; reset(); } }]]));
+    Kit.view(HALF * 2 + 0.7, 10, CENTER, 0.06);
+    Kit.say(['Cut the rope! The bear is hungry.', 'Bubbles go up. Tap to pop!', 'Boing! Cushions make it jump.', 'The wind blows sideways!', 'Now use everything!'][group]);
+    Kit.on({ down: (e) => { held = Kit.pointOn(e, 'z', 0); }, move: slice, up: () => { held = null; }, tap: poke });
+    let spare = 0;
+    Kit.idle((t, dt) => {
+        spare = Math.min(0.1, spare + dt);
+        while (spare >= STEP && !ended) { spare -= STEP; frame(); }
+        paint(t);
+    });
+    Kit.debug.solve = () => { reset(); demo = { acts: [...level.a], real: true }; };
+}
+
+let toys = null;
+function reset() {
+    if (toys) world.remove(toys);
+    toys = Kit.group(world);
+    run = newRun(level);
+    jar = Kit.group(toys, run.x, run.y, 0);
+    Kit.add(jar, Kit.ball(0.32), 0xffa51f, [0, 0, 0], [0, 0, 0], [1, 0.9, 1]);
+    Kit.add(jar, Kit.tube(0.2, 0.22, 0.12), 0xfff3d0, [0, 0.28, 0]);
+    Kit.add(jar, Kit.heartGeo(), COLORS.red, [0, -0.02, 0.29], [0, 0, 0], [0.3, 0.3, 0.2]);
+    ropes = level.r.map(() => {
+        const g = Kit.group(toys);
+        g.beads = Array.from({ length: 23 }, () => Kit.add(g, Kit.ball(0.075), 0xb5743a));
+        return g;
+    });
+    stars = (level.s || []).map(([x, y]) => { const g = Kit.group(toys, x, y, 0); Kit.add(g, Kit.starGeo(), COLORS.yellow, [0, 0, 0], [0, 0, 0], 0.75); return g; });
+    const glass = new Kit.T.MeshStandardMaterial({ color: 0x9fe6ff, transparent: true, opacity: 0.45, roughness: 0.1 });
+    bubbles = (level.b || []).map(([x, y]) => { const g = Kit.group(toys, x, y, 0); Kit.add(g, Kit.ball(0.5), glass); Kit.add(g, Kit.ball(0.07), 0xffffff, [-0.2, 0.22, 0.36]); return g; });
+    bear.mouth.scale.set(1, 0.2, 0.5);
+    Kit.hop(bear, 0.2);
+}
+
+function frame() {
+    if (run.done) return;
+    if (demo) while (demo.acts.length && run.t >= demo.acts[0][0]) { const [, what] = demo.acts.shift(); if (what >= 0) snip(what); else pop(); }
+    const had = run.stars.size;
+    const lifted = run.bubble;
+    tick(run, level);
+    if (run.hit !== null) { Kit.sound('pop'); Kit.to(cushions[run.hit].scale, { y: 0.6 }, 180, 'hop').then(() => cushions[run.hit]?.scale.set(1, 1, 1)); }
+    if (run.bubble >= 0 && lifted < 0) Kit.sound('fizz');
+    if (run.stars.size > had) {
+        Kit.sound('good');
+        run.stars.forEach((i) => { if (stars[i].visible && !stars[i].got) { stars[i].got = true; Kit.to(stars[i].scale, { x: 0.01, y: 0.01, z: 0.01 }, 260).then(() => { stars[i].visible = false; }); } });
+    }
+    if (run.fed) eat();
+    else if (run.out) {
+        run.done = true;
+        Kit.sound('oops');
+        const again = demo;
+        demo = null;
+        plays += 1;
+        if (!again) Kit.say(plays > 2 ? 'Tap the light bulb and watch!' : 'Oh! Try again.', false);
+        Kit.wait(700).then(reset);
+    }
+}
+async function eat() {
+    run.done = true;
+    Kit.to(jar.scale, { x: 0.05, y: 0.05, z: 0.05 }, 220);
+    await Kit.to(jar.position, { x: bear.position.x, y: bear.position.y + 0.65, z: 0.4 }, 220);
+    jar.visible = false;
+    Kit.sound('place');
+    for (let i = 0; i < 3; i++) await Kit.to(bear.mouth.scale, { y: 0.25 }, 160, 'hop');
+    if (demo && !demo.real) {
+        demo = null;
+        Kit.say('Now you!', false);
+        await Kit.wait(500);
+        reset();
+        return;
+    }
+    ended = true;
+    demo = null;
+    Kit.hop(bear, 0.6, 420);
+    await Kit.wait(450);
+    Kit.done(Math.max(1, run.stars.size));
+}
+function paint(t) {
+    if (!run.done) jar.position.set(run.x, run.y, 0);
+    jar.rotation.z = Math.max(-0.6, Math.min(0.6, -run.vx * 0.12));
+    ropes.forEach((g, i) => {
+        const r = run.ropes[i];
+        if (r.cut) return;
+        const slack = Math.max(0, r.l - Math.hypot(run.x - r.x, run.y - r.y));
+        g.beads.forEach((b, k) => { const f = k / 22; b.position.set(r.x + (run.x - r.x) * f, r.y + (run.y + 0.25 - r.y) * f - Math.sqrt(slack) * 1.2 * f * (1 - f) * 2, 0); });
+    });
+    stars.forEach((g, i) => { g.rotation.y = t * 2 + i; });
+    bubbles.forEach((g, i) => {
+        if (run.bubble === i) g.position.set(run.x, run.y, 0);
+        else if (run.used.has(i)) g.visible = false;
+        g.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.04);
+    });
+    const near = Math.hypot(run.x - level.g[0], run.y - level.g[1]);
+    if (!run.done) bear.mouth.scale.y = near < 2.4 ? 1.1 : 0.2;
+}
+
+// ---------- Fingers ----------
+function snip(i) {
+    if (run.ropes[i].cut || run.done) return;
+    cutRope(run, i);
+    Kit.sound('step');
+    ropes[i].beads.forEach((b, k) => { const s = Math.random() - 0.5; Kit.to(b.position, { x: b.position.x + s, y: b.position.y - 3 - k * 0.1 }, 620, 'line'); Kit.to(b.scale, { x: 0.05, y: 0.05, z: 0.05 }, 620, 'line'); });
+}
+function pop() {
+    if (run.bubble < 0 || run.done) return;
+    popBubble(run);
+    Kit.sound('pop');
+}
+const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+function slice(event) {
+    if (!held || demo) return;
+    const now = Kit.pointOn(event, 'z', 0);
+    const honey = { x: run.x, y: run.y + 0.25 };
+    run.ropes.forEach((r, i) => { if (!r.cut && cross(held, now, r) * cross(held, now, honey) < 0 && cross(r, honey, held) * cross(r, honey, now) < 0) snip(i); });
+    held = now;
+}
+// A tap pops the bubble, or cuts a rope close to the finger
+function poke(event) {
+    if (demo) return;
+    const p = Kit.pointOn(event, 'z', 0);
+    if (run.bubble >= 0 && Math.hypot(p.x - run.x, p.y - run.y) < 0.9) { pop(); return; }
+    let best = -1;
+    let least = 0.5;
+    run.ropes.forEach((r, i) => {
+        if (r.cut) return;
+        const [dx, dy] = [run.x - r.x, run.y - r.y];
+        const f = Math.max(0, Math.min(1, ((p.x - r.x) * dx + (p.y - r.y) * dy) / (dx * dx + dy * dy)));
+        const d = Math.hypot(p.x - r.x - dx * f, p.y - r.y - dy * f);
+        if (d < least) { least = d; best = i; }
+    });
+    if (best >= 0) snip(best);
+}
+// Plays the level once by itself, then hands it back
+function show() {
+    if (ended || run.done) return;
+    reset();
+    Kit.say('Watch!', false);
+    demo = { acts: [...level.a] };
+}
+
+Kit.start({
+    title: 'Honey Drop', gesture: 'swipe', sky: ['#7cc8ff', '#fff0cf'],
+    groups: [['✂️', 'Ropes'], ['🫧', 'Bubbles'], ['🎀', 'Cushions'], ['🌬️', 'Wind'], ['🍯', 'Everything']].map(([icon, name]) => ({ icon, name, count: 10 })),
+    start
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Daily Brain 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script src="/assets/js/toy-quiz.js"></script>
+<script>
+// Five short brain games a day. Each kind gets harder or easier with the child,
+// and every finished one gives a sticker (a shiny one when it was quick).
+const { COLORS, world } = Kit;
+const { store } = window.IQ;
+const SAVE = 'iq_daily';
+const TYPES = {
+    count: { icon: '🧱', name: 'Count the blocks', time: 45 },
+    twin: { icon: '👯', name: 'Find the twin', time: 50 },
+    top: { icon: '🦅', name: 'Bird view', time: 50 },
+    maze: { icon: '🌀', name: 'Maze', time: 60 }
+};
+const STICKERS = ['🦊', '🐼', '🦄', '🐙', '🦖', '🐳', '🦋', '🐢', '🍉', '🍭', '🧁', '🍕', '🚀', '🚁', '🚂', '⛵', '🏰', '🎡', '🎸', '🎨', '🌈', '⚡', '🌙', '👑'];
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const dayNumber = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+
+let save = { day: '', done: 0, skill: {}, stickers: [], ...store.get(SAVE, {}) };
+function keep() {
+    store.set(SAVE, save);
+    window.IQ.progress(save.stickers.length, STICKERS.length);
+}
+function plan() {
+    if (save.day !== today()) Object.assign(save, { day: today(), done: 0 });
+    const rng = Kit.random(dayNumber());
+    return [...rng.shuffle(Object.keys(TYPES)), rng.pick(Object.keys(TYPES))];
+}
+
+function album() {
+    const list = plan();
+    const page = Kit.el('<div class="kit-map" role="dialog" aria-label="Today"><header><h2>Today</h2></header><div class="day-row"></div><div class="iq-actions"></div><div class="stickers" role="img"></div></div>');
+    const row = page.querySelector('.day-row');
+    list.forEach((type, i) => row.append(Kit.el(`<span class="day ${i < save.done ? 'done' : i === save.done ? 'now' : ''}" role="img" aria-label="${TYPES[type].name}${i < save.done ? ', done' : ''}">${i < save.done ? '✅' : TYPES[type].icon}</span>`)));
+    const actions = page.querySelector('.iq-actions');
+    if (save.done < list.length) actions.append(Kit.button(window.IQ.ICON.play, 'Play today’s game', () => play(list[save.done], true), 'iq-play'));
+    else {
+        // Today is finished: a rest is fine, and free practice stays open
+        actions.append(Kit.el('<span class="moon" role="img" aria-label="All done for today">🌙</span>'));
+        Object.keys(TYPES).forEach((type) => actions.append(Kit.button(TYPES[type].icon, `Practise: ${TYPES[type].name}`, () => play(type, false))));
+    }
+    const book = page.querySelector('.stickers');
+    book.setAttribute('aria-label', `${save.stickers.length} of ${STICKERS.length} stickers`);
+    STICKERS.forEach((s, i) => {
+        const got = save.stickers[i];
+        book.append(Kit.el(`<span class="${got ? 'got' : ''} ${got === 2 ? 'shiny' : ''}">${got ? s : ''}</span>`));
+    });
+    Kit.showCover(page);
+}
+
+const css = document.createElement('style');
+css.textContent = `
+.day-row { display: flex; justify-content: center; gap: 10px; padding: 14px 0; }
+.day { width: 58px; height: 58px; display: grid; place-items: center; font-size: 30px; background: #fff; border: 3px solid var(--iq-line); border-radius: 18px; }
+.day.now { border-color: var(--iq-ink); background: var(--iq-sun); box-shadow: 0 4px 0 var(--iq-ink); }
+.day.done { background: #d9f7e4; }
+.moon { font-size: 60px; }
+.stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 8px; margin-top: 18px; }
+.stickers span { aspect-ratio: 1; display: grid; place-items: center; font-size: 34px; border: 3px dashed var(--iq-line); border-radius: 50%; }
+.stickers .got { background: #fff; border: 3px solid var(--iq-line); }
+.stickers .shiny { background: radial-gradient(#fffbe0, #ffd23f); border-color: #ffb400; }
+@media (max-width: 480px) { .day { width: 48px; height: 48px; font-size: 25px; } .day-row { gap: 6px; } }
+`;
+document.head.append(css);
+
+async function play(type, forToday) {
+    const skill = save.skill[type] || 1;
+    Kit.stage(TYPES[type].icon, '★'.repeat(Math.ceil(skill / 2)));
+    // The meter is a gentle nudge: when it runs out, the game simply goes on
+    const meter = Kit.el('<div class="kit-meter" role="img" aria-label="Quick bonus time"><i></i></div>');
+    Kit.setTray(meter);
+    let left = TYPES[type].time;
+    Kit.idle((t, dt) => { left = Math.max(0, left - dt); meter.firstChild.style.transform = `scaleX(${left / TYPES[type].time})`; });
+    const rng = Kit.random(Math.floor(Math.random() * 1e9));
+    let misses;
+    if (type === 'maze') {
+        Kit.say('Find the way to the cheese!');
+        const size = 3 + Math.ceil(skill / 2);
+        ({ misses } = await Kit.maze({ w: size + (window.innerWidth > window.innerHeight ? 2 : 0), h: size, seed: rng.int(1e6), extra: 1, hero: Kit.toy('pig'), goal: Kit.toy('cheese') }));
+    } else misses = await Quiz.ask({ count: countBlocks, twin, top: birdView }[type](rng, skill));
+    const quick = left > 0;
+    // Right first time and quick: a little harder next time. Many tries: a little easier
+    if (!misses && quick) save.skill[type] = Math.min(8, skill + 1);
+    else if (misses > 1) save.skill[type] = Math.max(1, skill - 1);
+    let gift = '';
+    if (forToday) {
+        save.done += 1;
+        const next = save.stickers.length;
+        if (next < STICKERS.length) {
+            save.stickers.push(quick && !misses ? 2 : 1);
+            gift = STICKERS[next];
+        }
+    }
+    keep();
+    Kit.party();
+    Kit.say(quick && !misses ? 'Wow, quick thinking!' : 'You did it!', false);
+    await Kit.wait(700);
+    const list = plan();
+    const more = forToday && save.done < list.length;
+    Kit.endCard(Kit.starsFor(misses), gift, more ? () => play(list[save.done], true) : album, () => play(type, false));
+}
+
+// ---------- Blocks ----------
+const block = (parent, x, y, z, color, s = 0.5) => Kit.add(parent, Kit.box(s * 0.97, s * 0.97, s * 0.97, 0.045), color, [x * s, (y + 0.5) * s, z * s]);
+const PAINT = [COLORS.red, COLORS.blue, COLORS.yellow, COLORS.green, COLORS.purple, COLORS.orange];
+
+function countBlocks(rng, skill) {
+    const w = skill < 3 ? 2 : 3;
+    const h = skill < 5 ? 2 : 3;
+    const top = skill < 2 ? 2 : skill < 6 ? 3 : 4;
+    const heights = [];
+    let total = 0;
+    // Taller at the back, so nothing visible hides behind something else
+    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+        const limit = Math.min(top, x ? heights[z * w + x - 1] : top, z ? heights[(z - 1) * w + x] : top);
+        const v = Math.max(z || x ? 0 : 2, limit - rng.int(2));
+        heights.push(v);
+        total += v;
+    }
+    const options = Quiz.near(rng, total, 1, 40);
+    return {
+        say: 'How many blocks? Some hide underneath!', size: [4, 3], choices: options.map((n) => Quiz.card(n)), right: options.indexOf(total), after: `${total}!`,
+        draw: (g) => {
+            const pile = Kit.group(g);
+            pile.rotation.y = -0.7;
+            pile.position.z = -0.3;
+            heights.forEach((v, i) => { for (let y = 0; y < v; y++) block(pile, (i % w) - (w - 1) / 2, y, Math.floor(i / w) - (h - 1) / 2, PAINT[y], 0.72); });
+        }
+    };
+}
+
+// Shapes of cubes in space, compared in all 24 ways to hold them
+const SPINS = [([x, y, z]) => [-z, y, x], ([x, y, z]) => [x, -z, y], ([x, y, z]) => [-y, x, z]];
+function sign(cells) {
+    const low = [0, 1, 2].map((i) => Math.min(...cells.map((c) => c[i])));
+    return cells.map((c) => c.map((v, i) => v - low[i]).join('')).sort().join();
+}
+function allWays(cells) {
+    const seen = new Map([[sign(cells), cells]]);
+    const queue = [cells];
+    while (queue.length) {
+        const now = queue.pop();
+        SPINS.forEach((spin) => { const next = now.map(spin); if (!seen.has(sign(next))) { seen.set(sign(next), next); queue.push(next); } });
+    }
+    return seen;
+}
+function lump(rng, size) {
+    const cells = [[0, 0, 0]];
+    while (cells.length < size) {
+        const from = rng.pick(cells);
+        const next = [...from];
+        next[rng.int(3)] += rng.pick([1, -1]);
+        if (!cells.some((c) => String(c) === String(next))) cells.push(next);
+    }
+    return cells;
+}
+function solid(cells, color, s) {
+    const g = Kit.group();
+    const low = [0, 1, 2].map((i) => Math.min(...cells.map((c) => c[i])));
+    const high = [0, 1, 2].map((i) => Math.max(...cells.map((c) => c[i])));
+    cells.forEach(([x, y, z]) => block(g, x - (low[0] + high[0]) / 2, y - low[1], z - (low[2] + high[2]) / 2, color, s));
+    return g;
+}
+function twin(rng, skill) {
+    const size = skill < 3 ? 3 : skill < 6 ? 4 : 5;
+    const model = lump(rng, size);
+    const ways = allWays(model);
+    const mirror = model.map(([x, y, z]) => [-x, y, z]);
+    const wrong = [];
+    if (skill > 5 && !ways.has(sign(mirror))) wrong.push(mirror);
+    const taken = [ways, ...wrong.map(allWays)];
+    for (let i = 0; wrong.length < (skill < 3 ? 1 : 2) && i < 400; i++) {
+        const other = lump(rng, i > 200 ? size + 1 : size);
+        if (taken.some((t) => t.has(sign(other)))) continue;
+        wrong.push(other);
+        taken.push(allWays(other));
+    }
+    // Easy twins are only turned around; later they may also be tipped over
+    let turned = model;
+    for (let i = 0; i < 1 + rng.int(3); i++) turned = turned.map(SPINS[0]);
+    if (skill > 3) turned = rng.pick([...ways.values()]);
+    const options = rng.shuffle([turned, ...wrong]);
+    const color = rng.pick(PAINT);
+    return {
+        say: 'Which one is the same shape, turned around?', size: [4, 3], gap: 1.9, right: options.indexOf(turned),
+        draw: (g) => {
+            const m = solid(model, color, 0.62);
+            g.add(m);
+            Kit.idle((t) => { m.rotation.y = Math.sin(t * 0.7) * 0.9; });
+        },
+        choices: options.map((cells) => { const g = Kit.group(); const s = solid(cells, color, 0.4); s.rotation.y = 0.5; g.add(s); return g; })
+    };
+}
+
+function birdView(rng, skill) {
+    const n = skill < 4 ? 2 : 3;
+    const cells = Array.from({ length: n * n }, () => ({ h: rng.int(skill < 3 ? 3 : 4), c: rng.int(4) }));
+    if (cells.every((c) => !c.h)) cells[0].h = 2;
+    const key = (list) => list.map((c) => (c.h ? c.c : '-')).join();
+    const wrong = [];
+    for (let i = 0; wrong.length < (skill < 3 ? 1 : 2) && i < 300; i++) {
+        const other = cells.map((c) => ({ ...c }));
+        const at = rng.int(n * n);
+        if (rng.next() < 0.5) other[at].c = (other[at].c + 1 + rng.int(3)) % 4;
+        else other[at].h = other[at].h ? 0 : 1;
+        if (key(other) !== key(cells) && !wrong.some((o) => key(o) === key(other))) wrong.push(other);
+    }
+    const options = rng.shuffle([cells, ...wrong]);
+    return {
+        say: 'You are a bird, high up. What do you see?', size: [4.2, 3.2], gap: 1.9, right: options.indexOf(cells),
+        draw: (g) => {
+            const pile = Kit.group(g);
+            Kit.add(pile, Kit.box(n * 0.75 + 0.3, 0.1, n * 0.75 + 0.3, 0.04), 0xffffff, [0, 0, 0]);
+            cells.forEach((c, i) => { for (let y = 0; y < c.h; y++) block(pile, (i % n) - (n - 1) / 2, y + 0.07, Math.floor(i / n) - (n - 1) / 2, PAINT[c.c], 0.75); });
+            const bird = Kit.toy('chick', undefined, g);
+            bird.scale.setScalar(0.6);
+            Kit.idle((t) => { bird.position.set(Math.cos(t) * 1.5, 2.3 + Math.sin(t * 3) * 0.1, Math.sin(t) * 0.6); bird.rotation.y = -t; });
+        },
+        choices: options.map((list) => {
+            const g = Kit.group();
+            const s = 1.15 / n;
+            Kit.add(g, Kit.box(1.3, 0.06, 1.3, 0.025), 0xffffff, [0, 0.03, 0]);
+            list.forEach((c, i) => c.h && Kit.add(g, Kit.box(s * 0.95, 0.07, s * 0.95, 0.03), PAINT[c.c], [((i % n) - (n - 1) / 2) * s, 0.09, (Math.floor(i / n) - (n - 1) / 2) * s]));
+            return g;
+        })
+    };
+}
+
+Kit.start({ title: 'Daily', gesture: 'tap', sky: ['#ff9ec2', '#fff2d9'], groups: [], noMap: true, open: album, map: album });
+</script>
+</body>
+</html>
