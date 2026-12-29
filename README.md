@@ -146,4 +146,5 @@ npm run build:css
 - Sao dưới bong bóng là kết quả cao nhất, lưu trên chính trình duyệt đó.
 - Màu viền cho biết nhóm game.
 - ⚙️ dành cho phụ huynh: bật/tắt tiếng và nhắc nghỉ mắt 20 giây sau mỗi 20 phút chơi (mặc định tắt).
+- Muốn chơi lại từ đầu: ⚙️ → 🗑️, rồi **giữ** nút Hold 2 giây. Sao, màn chơi, nhãn dán và quà bị xoá trên trình duyệt đó. Cài đặt tiếng, xe đua đã chọn, game và câu chuyện bé tự làm vẫn còn. Game mới nên đặt tên khoá lưu bắt đầu bằng `iq_` để nút này xoá được.
 - Máy đã bật chế độ giảm chuyển động (*reduced motion*) thì trang đứng yên.

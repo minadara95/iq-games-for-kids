@@ -36,7 +36,68 @@
       IQ.store.set(SOUND_KEY, on);
       playPop();
     });
+    addReset();
   });
+
+  // ---------- Start over: tap, then hold, so a child cannot erase everything by accident ----------
+  const ERASE_HOLD_MS = 2000;
+  function addReset() {
+    const button = (cls, text, label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = text;
+      b.setAttribute('aria-label', label);
+      return b;
+    };
+    const box = document.createElement('div');
+    box.className = 'reset';
+    const ask = button('', '🗑️', 'Erase all progress');
+    const cancel = button('', '↩️', 'Keep progress');
+    const erase = button('reset-hold', 'Hold', 'Hold two seconds to erase all progress');
+    box.append(ask, cancel, erase);
+    const row = IQ.addRow('Erase all progress', box);
+    const text = row.firstChild;
+    text.setAttribute('role', 'status');
+
+    const show = (asking, message = 'Erase all progress') => {
+      text.textContent = message;
+      ask.hidden = asking;
+      cancel.hidden = erase.hidden = !asking;
+    };
+    let timer;
+    const letGo = () => {
+      clearTimeout(timer);
+      erase.classList.remove('holding');
+    };
+    const finish = () => {
+      letGo();
+      IQ.resetProgress();
+      showStars();
+      playPop();
+      show(false, 'All erased ✓');
+      ask.focus({ preventScroll: true });
+    };
+    ask.addEventListener('click', () => {
+      show(true, 'Erase stars and levels?');
+      cancel.focus({ preventScroll: true });
+    });
+    cancel.addEventListener('click', () => {
+      show(false);
+      ask.focus({ preventScroll: true });
+    });
+    erase.addEventListener('pointerdown', (event) => {
+      if (event.button) return;
+      erase.classList.add('holding');
+      timer = setTimeout(finish, ERASE_HOLD_MS);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((type) => erase.addEventListener(type, letGo));
+    erase.addEventListener('contextmenu', (event) => event.preventDefault());
+    // Keyboards and screen readers cannot hold; the question before it is their safeguard
+    erase.addEventListener('click', (event) => { if (event.detail === 0) finish(); });
+    document.getElementById('iq-gear').addEventListener('click', () => { letGo(); show(false); });
+    show(false);
+  }
 
   // ---------- Bubbles ----------
   function splash(ball) {

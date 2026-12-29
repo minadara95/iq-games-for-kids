@@ -142,6 +142,17 @@ h1 span { white-space: nowrap; }
 .bubble.cat-logic { --rim: #14b8a6; }
 .bubble.cat-coding { --rim: #ff8a3d; }
 
+/* ---------- Erase progress, inside the settings panel ---------- */
+.reset { display: flex; gap: 10px; }
+.iq-row:has(.reset) > span:first-child { flex: 1; line-height: 1.25; }
+.reset button {
+  min-width: 48px; height: 48px; padding: 0 12px; font: 600 1.15rem/1 'Fredoka', system-ui, sans-serif; color: var(--ink);
+  background: #fff; border: 3px solid var(--ink); border-radius: 16px; cursor: pointer; touch-action: none; user-select: none; -webkit-touch-callout: none;
+}
+.reset button[hidden] { display: none; }
+.reset .reset-hold { background: linear-gradient(#ff8f8a, #ff8f8a) 0 0 / 0 100% no-repeat #ffe3e1; }
+.reset .reset-hold.holding { background-size: 100% 100%; transition: background-size 2s linear !important; }
+
 /* ---------- Pop, then play ---------- */
 .bubble.popped .ball { animation: pop 0.34s ease-out forwards; }
 .bubble.popped .name { opacity: 0; }

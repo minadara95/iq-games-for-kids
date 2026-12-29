@@ -27,6 +27,18 @@
     },
   };
 
+  // Starts every game over. Sound and rest settings stay, and so do things the child made
+  const KEEP = ['iq_home_sound_on', 'iq_kit_sound', BREAK_KEY, PLAYED_KEY, 'iq_racing_vehicle', 'iq_critter_path', 'iq_critter_story'];
+  function resetProgress() {
+    try {
+      Object.keys(localStorage)
+        .filter((key) => /^(iq|wonder)_/.test(key) && !KEEP.includes(key))
+        .forEach((key) => localStorage.removeItem(key));
+    } catch (_) {
+      // Storage is blocked, so there is nothing saved to erase
+    }
+  }
+
   // ---------- Pausing: every game draws through requestAnimationFrame ----------
   const nativeRaf = window.requestAnimationFrame.bind(window);
   const holders = new Set();
@@ -299,7 +311,7 @@
 
   window.IQ = {
     get calm() { return calmQuery.matches; },
-    store, progress, starsFor, starRow, loadArt, speak, addToggle, ICON, clearOfPanel, narrowZoom,
+    store, progress, starsFor, starRow, loadArt, speak, addToggle, addRow, resetProgress, ICON, clearOfPanel, narrowZoom,
   };
 
   document.addEventListener('DOMContentLoaded', () => {
