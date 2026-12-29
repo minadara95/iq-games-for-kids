@@ -4,6 +4,7 @@ const path = require('path');
 const { PUBLIC_DIR, GAMES_DIR } = require('./paths');
 const { scanGames, describeGame } = require('./scan-games');
 const { injectGameUi } = require('./inject');
+const { versionAssets } = require('./version');
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -43,13 +44,18 @@ function serveFile(res, filePath) {
       res.end('404 Not Found');
       return;
     }
-    res.writeHead(200, { 'Content-Type': contentType });
-    if (isGameHtml) {
-      const { id, name, art, ui } = describeGame(path.basename(path.dirname(filePath)), path.basename(filePath));
-      res.end(injectGameUi(data.toString('utf8'), { id, name, art, ui }));
+    // Browsers must ask again each time, so an update shows up on the next visit
+    res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-cache' });
+    if (ext !== '.html') {
+      res.end(data);
       return;
     }
-    res.end(data);
+    let html = data.toString('utf8');
+    if (isGameHtml) {
+      const { id, name, art, ui } = describeGame(path.basename(path.dirname(filePath)), path.basename(filePath));
+      html = injectGameUi(html, { id, name, art, ui });
+    }
+    res.end(versionAssets(html));
   });
 }
 

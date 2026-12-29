@@ -68,6 +68,7 @@ Chơi được khi không có mạng: thư viện 3D, font chữ và CSS đều 
 │   ├── server.js            Điểm khởi động, phục vụ file và /api/games
 │   ├── scan-games.js        Quét public/games để lập danh sách
 │   ├── catalog.js           Tên, emoji, mô tả và nút cài đặt của từng game
+│   ├── version.js           Gắn số phiên bản vào file JS, CSS để Cloudflare và trình duyệt lấy bản mới ngay
 │   ├── inject.js            Chèn nút HOME, favicon và giao diện chung vào từng game
 │   └── paths.js
 ├── styles/, tailwind.config.js   Nguồn để build CSS Tailwind

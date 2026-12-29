@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { CATEGORY_META, GAME_META } = require('./catalog');
 const { GAMES_DIR, BUBBLES_DIR } = require('./paths');
+const { versioned } = require('./version');
 
 function formatTitleFromFilename(filename) {
   return filename
@@ -50,7 +51,7 @@ function describeGame(categoryId, fileName) {
     emoji: custom.emoji || meta.emoji,
     description: custom.description || 'Tap play to jump straight into this 3D game.',
     // Animated picture for the bubble and start screen; null falls back to the emoji
-    art: hasArt ? `/assets/bubbles/${encodeURIComponent(artFile)}` : null,
+    art: hasArt ? versioned(`/assets/bubbles/${encodeURIComponent(artFile)}`) : null,
     ui: custom.ui || {},
     url: `/games/${encodeURIComponent(categoryId)}/${encodeURIComponent(fileName)}`,
   };
