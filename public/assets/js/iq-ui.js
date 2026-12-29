@@ -126,7 +126,7 @@
     tap: ['Tap', `<circle class="g-ring" cx="60" cy="40" r="20" fill="none" stroke="#ffb400" stroke-width="6"/>${hand('g-tap', 60, 42)}`],
     swipe: ['Swipe', `${arrow('M60 8v12M54 13l6-6 6 6M60 88V76M54 83l6 6 6-6M12 46h12M17 40l-6 6 6 6M108 46H96M103 40l6 6-6 6')}${hand('g-swipe', 60, 40)}`],
     side: ['Swipe left and right', `${arrow('M34 26H14M21 18l-8 8 8 8M86 26h20M99 18l8 8-8 8')}${hand('g-side', 60, 38)}`],
-    stick: ['Push the stick', `<circle cx="60" cy="48" r="38" fill="#dff1ff" stroke="#17305c" stroke-width="4"/><g class="g-stick"><circle cx="60" cy="48" r="17" fill="#ffd23f" stroke="#17305c" stroke-width="4"/><g transform="translate(60 48)">${HAND}</g></g>`],
+    stick: ['Press anywhere and drag', `${arrow('M60 14V4M54 10l6-6 6 6M60 82v10M54 86l6 6 6-6M26 48H14M20 42l-6 6 6 6M94 48h12M100 42l6 6-6 6')}<circle cx="60" cy="48" r="9" fill="#ffd23f"/><g class="g-stick"><g transform="translate(60 48)">${HAND}</g></g>`],
     look: ['Drag to look around', `<path d="M12 40Q60 6 108 40" fill="none" stroke="#2f8df0" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 12"/>${arrow('M12 27v14h14M108 27v14H94')}${hand('g-side', 60, 40)}`],
     drag: ['Drag onto the robot', `<rect x="76" y="12" width="34" height="34" rx="10" fill="none" stroke="#2fc47a" stroke-width="5" stroke-dasharray="8 8"/><g class="g-drag"><rect x="8" y="42" width="30" height="30" rx="9" fill="#ff8a3d" stroke="#17305c" stroke-width="4"/><g transform="translate(24 58)">${HAND}</g></g>`],
     pull: ['Pull back and let go', `<path class="g-aim" d="M60 34V6" stroke="#ffb400" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 11"/><circle class="g-ball" cx="60" cy="42" r="13" fill="#fff" stroke="#17305c" stroke-width="4"/>${hand('g-pull', 60, 44)}`],
@@ -155,6 +155,71 @@
 
   // How much further back the camera must be for the model to fit a narrow screen
   const narrowZoom = () => Math.max(1, Math.min(1.8, 1.15 / (window.innerWidth / window.innerHeight)));
+
+  // An unseen stick: wherever the first finger lands is its middle, and dragging away
+  // from there steers. A second finger, or the right mouse button, looks around.
+  // x is right, y is down, both -1 to 1. Give look(dx, dy) to receive the second finger.
+  const STICK_REACH = 48; // pixels of drag for full speed
+  const STICK_REST = 7; // a plain tap must not move anyone
+  function stick(surface, { when = () => true, look } = {}) {
+    const state = { x: 0, y: 0, active: false, reset };
+    let mover = null;
+    let looker = null;
+
+    function reset() {
+      mover = null;
+      state.x = state.y = 0;
+      state.active = false;
+    }
+
+    surface.addEventListener('contextmenu', (event) => event.preventDefault());
+    surface.addEventListener('pointerdown', (event) => {
+      if (!when()) return;
+      const spot = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      if (mover || event.button === 2) {
+        if (looker || !look) return;
+        looker = spot;
+      } else {
+        mover = spot;
+      }
+      surface.setPointerCapture(event.pointerId);
+    });
+    window.addEventListener('pointermove', (event) => {
+      if (looker?.id === event.pointerId) {
+        look(event.clientX - looker.x, event.clientY - looker.y);
+        looker.x = event.clientX;
+        looker.y = event.clientY;
+      }
+      if (mover?.id !== event.pointerId) return;
+      let dx = event.clientX - mover.x;
+      let dy = event.clientY - mover.y;
+      const far = Math.hypot(dx, dy);
+      if (far > STICK_REACH) {
+        // The middle trails behind the finger, so turning back answers at once
+        mover.x += dx * (1 - STICK_REACH / far);
+        mover.y += dy * (1 - STICK_REACH / far);
+      }
+      const power = Math.min(1, Math.max(0, far - STICK_REST) / (STICK_REACH - STICK_REST));
+      state.active = power > 0;
+      state.x = far ? (dx / far) * power : 0;
+      state.y = far ? (dy / far) * power : 0;
+    });
+    const lift = (event) => {
+      if (mover?.id === event.pointerId) reset();
+      if (looker?.id === event.pointerId) looker = null;
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+    window.addEventListener('blur', () => { reset(); looker = null; });
+    return state;
+  }
+
+  // How fast a chase camera may swing behind the player. Going sideways or towards the
+  // camera must not turn it, or "left" would keep changing and the player walks in circles.
+  function followRate(x, y) {
+    const size = Math.hypot(x, y);
+    return size > 0.06 ? 1.7 * Math.max(0, -y / size) : 1.5;
+  }
 
   // A demo floating over games that start straight away; the first touch dismisses it
   function showHint(gesture) {
@@ -311,7 +376,7 @@
 
   window.IQ = {
     get calm() { return calmQuery.matches; },
-    store, progress, starsFor, starRow, loadArt, speak, addToggle, addRow, resetProgress, ICON, clearOfPanel, narrowZoom,
+    store, progress, starsFor, starRow, loadArt, speak, addToggle, addRow, resetProgress, ICON, clearOfPanel, narrowZoom, stick, followRate,
   };
 
   document.addEventListener('DOMContentLoaded', () => {

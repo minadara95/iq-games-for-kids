@@ -113,13 +113,6 @@
     <span>ARC <span id="readout-arc" class="text-sky-300">12°</span></span>
   </div>
 
-  <!-- Bottom-Left Virtual Joystick (Aim Left/Right + Natural Loft Up/Down) -->
-  <div id="joystick-zone" class="fixed bottom-4 left-4 z-20 w-28 h-28 sm:w-32 sm:h-32 rounded-full glass flex items-center justify-center touch-none select-none shadow-2xl border border-white/20">
-    <div class="absolute inset-2 rounded-full border border-dashed border-white/20 pointer-events-none"></div>
-    
-    <div id="joystick-knob" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-white to-slate-300 border-4 border-emerald-400 shadow-lg pointer-events-none"></div>
-  </div>
-
   <!-- Bottom-Right Kick Button & Power Slider -->
   <div id="hud-bottom" class="fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2.5 pointer-events-auto">
     <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-2.5 w-44 sm:w-56">
@@ -545,7 +538,7 @@
     let levelStarsCollected = [false, false, false];
     let penaltyMode = true; // true = +1 penalty & reset, false = no penalty reset
     let cameraMode = 'follow'; // 'follow' | 'overview'
-    // Continuous vertical loft angle in degrees (controlled naturally by slingshot drag & joystick)
+    // Continuous vertical loft angle in degrees (controlled naturally by dragging)
     let loftAngleDeg = 12;
     const MIN_LOFT_DEG = 4;
     const MAX_LOFT_DEG = 46;
@@ -992,7 +985,7 @@
     }
 
     // =========================================================================
-    // 7. INPUT CONTROLS (VIRTUAL JOYSTICK + SLINGSHOT GESTURE + DESKTOP)
+    // 7. INPUT CONTROLS (SLINGSHOT ON THE BALL, DRAG ANYWHERE ELSE TO AIM)
     // =========================================================================
     let isPointerDown = false;
     let pointerMode = 'orbit'; // 'aim' | 'orbit'
@@ -1011,57 +1004,8 @@
       return Math.hypot(clientX - sx, clientY - sy);
     }
 
-    // Virtual Joystick (Left/Right = Aim Yaw, Down = Higher Loft, Up = Low Driven)
-    const joyZone = document.getElementById('joystick-zone');
-    const joyKnob = document.getElementById('joystick-knob');
-    let joyActive = false;
-    let joyPointerId = null;
-
-    function updateJoystick(clientX, clientY) {
-      const rect = joyZone.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const maxR = rect.width * 0.36;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxR) {
-        dx = (dx / dist) * maxR;
-        dy = (dy / dist) * maxR;
-      }
-      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-
-      // Horizontal drag adjusts aim smoothly
-      const nx = dx / maxR; // -1 to 1
-      const ny = dy / maxR; // -1 (up/low) to +1 (down/high loft)
-      camYaw -= nx * 0.045;
-      loftAngleDeg = Math.max(MIN_LOFT_DEG, Math.min(MAX_LOFT_DEG, 18 + ny * 26));
-      updateHUD();
-    }
-
-    joyZone.addEventListener('pointerdown', e => {
-      e.stopPropagation();
-      joyActive = true;
-      joyPointerId = e.pointerId;
-      joyZone.setPointerCapture(e.pointerId);
-      updateJoystick(e.clientX, e.clientY);
-    });
-    joyZone.addEventListener('pointermove', e => {
-      if (!joyActive || e.pointerId !== joyPointerId) return;
-      e.stopPropagation();
-      updateJoystick(e.clientX, e.clientY);
-    });
-    const endJoystick = e => {
-      if (!joyActive || (e && e.pointerId !== joyPointerId)) return;
-      joyActive = false;
-      joyPointerId = null;
-      joyKnob.style.transform = 'translate(0px, 0px)';
-    };
-    joyZone.addEventListener('pointerup', endJoystick);
-    joyZone.addEventListener('pointercancel', endJoystick);
-
     canvas.addEventListener('pointerdown', e => {
-      if (ballState.scored || joyActive) return;
+      if (ballState.scored) return;
       isPointerDown = true;
       startX = lastX = e.clientX;
       startY = lastY = e.clientY;
@@ -1070,7 +1014,7 @@
     });
 
     window.addEventListener('pointermove', e => {
-      if (!isPointerDown || joyActive) return;
+      if (!isPointerDown) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -1091,7 +1035,13 @@
         }
       } else {
         camYaw -= dx * 0.0065;
-        camPitch = Math.max(0.24, Math.min(1.22, camPitch + dy * 0.0055));
+        if (ballState.moving) {
+          camPitch = Math.max(0.24, Math.min(1.22, camPitch + dy * 0.0055));
+        } else {
+          // Dragging down lifts the kick higher, the same way as pulling the ball back
+          loftAngleDeg = Math.max(MIN_LOFT_DEG, Math.min(MAX_LOFT_DEG, loftAngleDeg + dy * 0.2));
+          updateHUD();
+        }
       }
     });
 

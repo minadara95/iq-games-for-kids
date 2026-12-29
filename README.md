@@ -104,6 +104,7 @@ Mọi game tự có nút 🏠, nút ⚙️ và bảng cài đặt, không cần 
 - **Màn hình bắt đầu:** dùng khung `.iq-start` với `.iq-art` (tự điền hình bong bóng), nút `<button class="iq-play" data-icon="play">`, và `data-gesture="swipe"` để hiện bàn tay minh hoạ. Có `tap` `swipe` `side` `stick` `look` `drag` `pull`. Thêm `data-keys="arrows space"` để hiện phím, chỉ khi máy có chuột.
 - **Lưu sao:** gọi `window.IQ?.progress(số_sao, tối_đa)`. Trang chủ đổi thành 1–3 sao: có sao, đạt nửa, đạt đủ.
 - **Giảm hiệu ứng:** bỏ qua pháo giấy khi `window.IQ?.calm` là `true`.
+- **Điều khiển hướng:** `const stick = IQ.stick(canvas, { look(dx, dy) {} })`, rồi đọc `stick.x`, `stick.y` (−1 đến 1) mỗi khung hình. Chạm chỗ nào thì chỗ đó là tâm; ngón thứ hai hoặc chuột phải để xoay camera.
 
 ## Làm game câu đố mới bằng toy-kit
 

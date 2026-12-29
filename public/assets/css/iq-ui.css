@@ -80,9 +80,7 @@ html:has(canvas), body:has(canvas) { touch-action: pan-y pinch-zoom; }
 :is(.toy-btn, .btn-toy, .btn-3d, .btn-pill) :is(span, div) { color: inherit; }
 .choice-active { outline: 4px solid var(--iq-sun); outline-offset: 1px; }
 
-/* Sticks and jump buttons */
-#joystick-base, #joystick-zone { background: #ffffffa6; border: 4px solid var(--iq-ink); box-shadow: 0 4px 0 var(--iq-ink); }
-#joystick-knob { background: var(--iq-sun); border: 4px solid var(--iq-ink); box-shadow: none; }
+/* Jump buttons */
 #jump-btn { color: var(--iq-ink); background: var(--iq-go); border: 4px solid var(--iq-ink); box-shadow: 0 5px 0 var(--iq-ink); backdrop-filter: none; -webkit-backdrop-filter: none; }
 #jump-btn:active, #jump-btn.pressed { background: var(--iq-sun); }
 

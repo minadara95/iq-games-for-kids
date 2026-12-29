@@ -62,34 +62,6 @@
       transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
     }
 
-    /* Virtual Joystick for iPad / Touch */
-    #joystick-base {
-      position: fixed;
-      left: 28px;
-      bottom: 28px;
-      width: 136px;
-      height: 136px;
-      border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.28);
-      border: 4px solid rgba(255, 255, 255, 0.85);
-      box-shadow: 0 6px 0 rgba(15, 23, 42, 0.35);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 25;
-      pointer-events: none;
-    }
-
-    #joystick-knob {
-      width: 58px;
-      height: 58px;
-      border-radius: 9999px;
-      background: #facc15;
-      border: 4px solid #1e293b;
-      box-shadow: 0 4px 0 #1e293b;
-      transform: translate(0px, 0px);
-    }
-
     @keyframes floatHint {
       0%, 100% { transform: translateX(-18px); }
       50% { transform: translateX(18px); }
@@ -146,11 +118,6 @@
     </div>
   </div>
 
-  <!-- Virtual Left Joystick (shown during gameplay on touch/mobile or optional) -->
-  <div id="joystick-base">
-    <div id="joystick-knob"></div>
-  </div>
-
   <!-- Right Action Buttons for iPad/Touch -->
   <div id="touch-actions" class="fixed right-5 bottom-7 z-20 flex flex-col gap-3 hidden">
     <button id="btn-turbo-touch" class="voxel-btn bg-amber-400 text-slate-950 font-bold w-20 h-20 rounded-full flex flex-col items-center justify-center text-xs leading-tight">
@@ -179,7 +146,7 @@
         <button type="button" data-color="blue" class="color-btn iq-pick iq-swatch" style="background: #3b82f6" aria-label="Blue"></button>
         <button type="button" data-color="yellow" class="color-btn iq-pick iq-swatch" style="background: #facc15" aria-label="Yellow"></button>
       </div>
-      <div class="iq-how" data-gesture="stick look" data-keys="arrows space"></div>
+      <div class="iq-how" data-gesture="stick" data-keys="arrows space"></div>
       <div class="iq-actions">
         <button id="play-btn" type="button" class="iq-play" data-icon="play" aria-label="Play"></button>
         <button id="start-kart-toggle" type="button" class="iq-round" aria-label="Start in the kart" aria-pressed="false">🏎️</button>
@@ -464,24 +431,11 @@
       yaw: 0,
       pitch: 0.42,
       distance: 13.5,
-      dragging: false,
-      lastX: 0,
-      lastY: 0,
-      pointerId: null,
       autoAlignDelay: 0
     };
 
     // Input state
     const keys = {};
-    const joystick = {
-      active: false,
-      pointerId: null,
-      originX: 0,
-      originY: 0,
-      dx: 0,
-      dy: 0
-    };
-
     // Entities
     const starItems = [];
     const dinoItems = [];
@@ -1000,7 +954,6 @@
       document.getElementById('gameover-overlay').classList.add('hidden');
       document.getElementById('gameover-overlay').classList.remove('flex');
       document.getElementById('hud').classList.remove('hidden');
-      document.getElementById('joystick-base').style.display = 'flex';
       document.getElementById('touch-actions').classList.remove('hidden');
 
       const hint = document.getElementById('touch-hint');
@@ -1013,7 +966,6 @@
       gameState = 'menu';
       dinoCutscene = null;
       document.getElementById('hud').classList.add('hidden');
-      document.getElementById('joystick-base').style.display = 'none';
       document.getElementById('touch-actions').classList.add('hidden');
       document.getElementById('touch-hint').classList.add('hidden');
       document.getElementById('victory-overlay').classList.add('hidden');
@@ -1027,8 +979,7 @@
       const types = ['fire', 'bite', 'fart'];
       const chosenType = types[Math.floor(Math.random() * types.length)];
       gameState = 'dino_cutscene';
-      resetJoystick();
-      document.getElementById('joystick-base').style.display = 'none';
+      joystick.reset();
       document.getElementById('touch-actions').classList.add('hidden');
       document.getElementById('touch-hint').classList.add('hidden');
 
@@ -1127,77 +1078,15 @@
       keys[e.code] = false;
     });
 
-    // Touch Joystick + Camera Drag (iPad friendly)
-    const joyBase = document.getElementById('joystick-base');
-    const joyKnob = document.getElementById('joystick-knob');
-    const maxJoyRadius = 42;
-
-    function resetJoystick() {
-      joystick.active = false;
-      joystick.pointerId = null;
-      joystick.dx = 0;
-      joystick.dy = 0;
-      joyKnob.style.transform = 'translate(0px, 0px)';
-    }
-
-    canvas.addEventListener('pointerdown', (e) => {
-      if (gameState !== 'playing') return;
-      const rect = joyBase.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-      const distToJoy = Math.hypot(e.clientX - centerX, e.clientY - centerY);
-
-      if (!joystick.active && (e.clientX < window.innerWidth * 0.42 || distToJoy < 95)) {
-        joystick.active = true;
-        joystick.pointerId = e.pointerId;
-        joystick.originX = centerX;
-        joystick.originY = centerY;
-        const dx = e.clientX - centerX;
-        const dy = e.clientY - centerY;
-        const len = Math.hypot(dx, dy);
-        const clamped = Math.min(len, maxJoyRadius);
-        const ang = Math.atan2(dy, dx);
-        joystick.dx = (Math.cos(ang) * clamped) / maxJoyRadius;
-        joystick.dy = (Math.sin(ang) * clamped) / maxJoyRadius;
-        joyKnob.style.transform = `translate(${Math.cos(ang) * clamped}px, ${Math.sin(ang) * clamped}px)`;
-      } else if (camOrbit.pointerId === null) {
-        camOrbit.dragging = true;
-        camOrbit.pointerId = e.pointerId;
-        camOrbit.lastX = e.clientX;
-        camOrbit.lastY = e.clientY;
-      }
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (joystick.active && e.pointerId === joystick.pointerId) {
-        const dx = e.clientX - joystick.originX;
-        const dy = e.clientY - joystick.originY;
-        const len = Math.hypot(dx, dy);
-        const clamped = Math.min(len, maxJoyRadius);
-        const ang = Math.atan2(dy, dx);
-        joystick.dx = len > 3 ? (Math.cos(ang) * clamped) / maxJoyRadius : 0;
-        joystick.dy = len > 3 ? (Math.sin(ang) * clamped) / maxJoyRadius : 0;
-        joyKnob.style.transform = `translate(${Math.cos(ang) * clamped}px, ${Math.sin(ang) * clamped}px)`;
-      } else if (camOrbit.dragging && e.pointerId === camOrbit.pointerId) {
-        const deltaX = e.clientX - camOrbit.lastX;
-        const deltaY = e.clientY - camOrbit.lastY;
-        camOrbit.lastX = e.clientX;
-        camOrbit.lastY = e.clientY;
-        camOrbit.yaw -= deltaX * 0.007;
-        camOrbit.pitch = Math.max(0.16, Math.min(1.05, camOrbit.pitch + deltaY * 0.005));
-      }
-    });
-
-    function releasePointer(e) {
-      if (joystick.active && e.pointerId === joystick.pointerId) resetJoystick();
-      if (camOrbit.dragging && e.pointerId === camOrbit.pointerId) {
-        camOrbit.dragging = false;
-        camOrbit.pointerId = null;
+    // Drag anywhere to move; a second finger or the right mouse button looks around
+    const joystick = IQ.stick(canvas, {
+      when: () => gameState === 'playing',
+      look(dx, dy) {
+        camOrbit.yaw -= dx * 0.007;
+        camOrbit.pitch = Math.max(0.16, Math.min(1.05, camOrbit.pitch + dy * 0.005));
         camOrbit.autoAlignDelay = 1.2;
-      }
-    }
-    window.addEventListener('pointerup', releasePointer);
-    window.addEventListener('pointercancel', releasePointer);
+      },
+    });
 
     // Prevent iOS Safari pinch/double-tap zoom
     document.addEventListener('gesturestart', (e) => { if (e.target.closest('canvas')) e.preventDefault(); }, { passive: false });
@@ -1229,12 +1118,21 @@
         camera.lookAt(0, 1.8, 0);
       } else {
         // Movement input (relative to camera/character yaw)
-        let moveForward = -joystick.dy;
-        let moveRight = joystick.dx;
+        let moveForward = 0;
+        let moveRight = 0;
         if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
         if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
         if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
         if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+
+        // Keys steer like a car. The stick points where to go on the screen, so turn that way
+        if (joystick.active) {
+          const wanted = camOrbit.yaw + Math.PI + Math.atan2(-joystick.x, -joystick.y);
+          const off = Math.atan2(Math.sin(wanted - player.yaw), Math.cos(wanted - player.yaw));
+          if (gameState === 'playing') player.yaw += off * Math.min(1, dt * 10);
+          moveForward = Math.hypot(joystick.x, joystick.y) * Math.max(0.2, Math.cos(off));
+          moveRight = 0;
+        }
 
         const mag = Math.hypot(moveForward, moveRight);
         if (mag > 1) {
@@ -1288,16 +1186,14 @@
         }
 
         // Smooth chase camera auto-follow behind character/kart
-        if (camOrbit.dragging) {
-          camOrbit.autoAlignDelay = 1.2;
-        } else if (camOrbit.autoAlignDelay > 0) {
+        if (camOrbit.autoAlignDelay > 0) {
           camOrbit.autoAlignDelay = Math.max(0, camOrbit.autoAlignDelay - dt);
         } else if (gameState === 'playing') {
           const targetCamYaw = player.yaw + Math.PI;
           let yawDiff = targetCamYaw - camOrbit.yaw;
           while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
           while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-          const followSpeed = isMoving ? 5.5 : 3.2;
+          const followSpeed = joystick.active ? IQ.followRate(joystick.x, joystick.y) : isMoving ? 5.5 : 1.5;
           camOrbit.yaw += yawDiff * Math.min(1, dt * followSpeed);
         }
 
