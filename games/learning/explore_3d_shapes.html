@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Explore 3D Shapes</title>
+  <!-- Friendly rounded font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(180deg, #b8e8ff 0%, #e8f7ff 55%, #fff6e5 100%);
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Tactile toy button style */
+    .toy-btn {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, background-color 0.2s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12), 0 8px 18px rgba(0, 0, 0, 0.08);
+    }
+    .toy-btn:active {
+      transform: translateY(3px) scale(0.97);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12), 0 3px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .toy-card {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 3px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 12px 30px rgba(80, 120, 160, 0.16);
+    }
+
+    .shape-card.active {
+      background: linear-gradient(135deg, #fff6cc 0%, #ffe8a3 100%);
+      border-color: #ff9f43;
+      transform: translateY(-4px) scale(1.04);
+      box-shadow: 0 8px 0 rgba(255, 159, 67, 0.35), 0 12px 20px rgba(255, 159, 67, 0.25);
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, #ff7eb3 0%, #ff758c 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 0 rgba(214, 65, 97, 0.45);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.6) translateY(20px); opacity: 0; }
+      70% { transform: scale(1.06) translateY(-4px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 2.6s ease-in-out infinite;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Three.js 3D Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Floating HUD Layer -->
+  <div class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
+
+    <!-- TOP BAR -->
+    <header class="flex items-center justify-between gap-2 w-full">
+      <!-- Brand / Title -->
+      <div class="pointer-events-auto toy-card rounded-full px-3.5 py-2 flex items-center gap-2 shrink-0">
+        <span class="text-xl sm:text-2xl animate-float">🧊</span>
+        <span class="font-black text-sky-700 text-sm sm:text-lg tracking-tight whitespace-nowrap">
+          Explore 3D Shapes
+        </span>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="pointer-events-auto toy-card rounded-full p-1 flex items-center gap-1 shrink-0">
+        <button id="btn-mode-explore" class="mode-btn active toy-btn rounded-full px-3 sm:px-5 py-1.5 sm:py-2 font-extrabold text-xs sm:text-base text-slate-700 whitespace-nowrap">
+          🔍 Learn &amp; Spin
+        </button>
+        <button id="btn-mode-quiz" class="mode-btn toy-btn rounded-full px-3 sm:px-5 py-1.5 sm:py-2 font-extrabold text-xs sm:text-base text-slate-700 whitespace-nowrap">
+          ⭐ Find the Shape
+        </button>
+      </div>
+
+      <!-- Sound Toggle -->
+      <button id="btn-sound" title="Toggle Sound" class="pointer-events-auto toy-btn toy-card rounded-full w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center text-xl sm:text-2xl text-sky-700 shrink-0">
+        🔊
+      </button>
+    </header>
+
+    <!-- MIDDLE AREA -->
+    <main class="flex-1 relative flex items-center justify-end my-2 min-h-0">
+
+      <!-- Learn & Spin Info Card -->
+      <aside id="info-panel" class="pointer-events-auto toy-card rounded-3xl p-3.5 sm:p-5 w-64 sm:w-80 max-w-[90vw] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-block bg-amber-100 text-amber-700 font-extrabold text-[11px] sm:text-xs px-2.5 py-0.5 rounded-full mb-1">
+              3D Geometry Toy
+            </span>
+            <h2 id="info-name" class="font-black text-xl sm:text-2xl text-slate-800 leading-tight">
+              Cube
+            </h2>
+          </div>
+          <button id="btn-speak" class="toy-btn bg-sky-500 hover:bg-sky-600 text-white rounded-2xl px-2.5 h-11 flex items-center justify-center gap-1 font-extrabold text-xs shrink-0" title="Say Name">
+            <span class="text-lg">🗣️</span>
+            <span class="hidden sm:inline">Say Name</span>
+          </button>
+        </div>
+
+        <!-- 2D Faces Explanation -->
+        <div class="bg-sky-50/90 border-2 border-sky-100 rounded-2xl p-2.5 sm:p-3">
+          <div class="text-xs font-extrabold text-sky-700 mb-1">
+            Flat 2D Faces:
+          </div>
+          <div id="info-2d-desc" class="text-sm sm:text-base font-extrabold text-slate-700">
+            6 squares
+          </div>
+          <div id="info-2d-icons" class="flex items-center gap-2 mt-2 flex-wrap"></div>
+        </div>
+
+        <!-- Face / Edge / Vertex Counters -->
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-rose-50 border-2 border-rose-100 rounded-2xl py-2 px-1">
+            <div id="info-faces" class="font-black text-lg sm:text-xl text-rose-500">6</div>
+            <div class="text-[11px] sm:text-xs font-extrabold text-rose-700">Faces</div>
+          </div>
+          <div class="bg-emerald-50 border-2 border-emerald-100 rounded-2xl py-2 px-1">
+            <div id="info-edges" class="font-black text-lg sm:text-xl text-emerald-500">12</div>
+            <div class="text-[11px] sm:text-xs font-extrabold text-emerald-700">Edges</div>
+          </div>
+          <div class="bg-violet-50 border-2 border-violet-100 rounded-2xl py-2 px-1">
+            <div id="info-vertices" class="font-black text-lg sm:text-xl text-violet-500">8</div>
+            <div class="text-[11px] sm:text-xs font-extrabold text-violet-700">Vertices</div>
+          </div>
+        </div>
+
+        <!-- Action Buttons: Unfold 2D & Change Color -->
+        <div class="flex flex-col gap-2">
+          <button id="btn-explode" class="toy-btn w-full rounded-2xl py-2.5 px-3 font-black text-sm sm:text-base text-white bg-gradient-to-r from-amber-400 to-orange-500 flex items-center justify-center gap-2">
+            <span>✨</span>
+            <span id="explode-label">Unfold 2D</span>
+          </button>
+          <button id="btn-cycle-color" class="toy-btn w-full rounded-2xl py-2 px-3 font-black text-sm text-white bg-gradient-to-r from-pink-400 to-purple-500 flex items-center justify-center gap-2">
+            <span>🎨</span>
+            <span>Change Color</span>
+          </button>
+        </div>
+
+        <div class="text-[11px] font-bold text-slate-500 text-center">
+          💡 Drag anywhere to spin the shape 360°!
+        </div>
+      </aside>
+
+      <!-- Find the Shape Quiz Header -->
+      <div id="quiz-panel" class="hidden absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl flex flex-col items-center gap-2 px-2">
+        <!-- Stars Progress -->
+        <div class="pointer-events-auto toy-card rounded-full px-4 py-1.5 flex items-center gap-3">
+          <span class="font-black text-amber-500 text-base sm:text-lg">⭐ <span id="quiz-stars">0</span> / 10</span>
+          <div class="w-32 sm:w-48 h-3 bg-amber-100 rounded-full overflow-hidden border border-amber-200">
+            <div id="quiz-progress" class="h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Question Card -->
+        <div class="pointer-events-auto toy-card rounded-3xl px-4 sm:px-6 py-3 flex items-center gap-3 w-full max-w-xl justify-between">
+          <div class="flex-1 text-center sm:text-left">
+            <div class="text-xs font-extrabold text-pink-500 uppercase tracking-wide">Find the Shape!</div>
+            <div id="quiz-question" class="font-black text-base sm:text-2xl text-slate-800 leading-snug">
+              Tap the CUBE!
+            </div>
+          </div>
+          <button id="btn-quiz-speak" class="toy-btn bg-pink-500 hover:bg-pink-600 text-white rounded-2xl w-12 h-12 flex items-center justify-center text-2xl shrink-0" title="Read Question">
+            🔊
+          </button>
+        </div>
+      </div>
+
+      <!-- Encouraging Toast Message -->
+      <div id="toast-msg" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 pointer-events-none z-30">
+        <div id="toast-text" class="toy-card animate-pop rounded-full px-6 py-2.5 font-black text-lg sm:text-2xl text-pink-600 border-4 border-white whitespace-nowrap">
+          Awesome job! 🎉
+        </div>
+      </div>
+    </main>
+
+    <!-- BOTTOM SHAPE SELECTOR (Learn & Spin Mode) -->
+    <footer id="explore-footer" class="w-full flex justify-center">
+      <div id="shape-cards" class="pointer-events-auto flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar px-2 py-2 max-w-full">
+        <!-- Rendered by JS -->
+      </div>
+    </footer>
+
+    <!-- VICTORY MODAL (10 Stars Collected) -->
+    <div id="victory-modal" class="hidden fixed inset-0 z-40 pointer-events-auto bg-sky-900/35 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="toy-card animate-pop rounded-[2rem] p-6 sm:p-8 max-w-md w-full text-center border-4 border-amber-300">
+        <div class="text-6xl mb-2 animate-float">🏆</div>
+        <h2 class="font-black text-3xl text-amber-500 mb-2">Hooray! You Did It!</h2>
+        <p class="font-extrabold text-slate-700 text-lg mb-6">
+          You collected all <span class="text-amber-500">10 gold stars</span>! You are a 3D Shape Superstar!
+        </p>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+          <button id="btn-play-again" class="toy-btn bg-gradient-to-r from-emerald-400 to-teal-500 text-white font-black text-lg rounded-2xl px-6 py-3">
+            🔄 Play Again
+          </button>
+          <button id="btn-back-explore" class="toy-btn bg-gradient-to-r from-sky-400 to-blue-500 text-white font-black text-lg rounded-2xl px-6 py-3">
+            🔍 Learn &amp; Spin
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SHAPE DATA & PASTEL TOY PALETTE (100% ENGLISH)
+    // =========================================================================
+    const SHAPE_COLORS = [
+      { name: 'Coral Red', hex: 0xff6b6b, css: '#ff6b6b' },
+      { name: 'Sky Blue', hex: 0x4dabf7, css: '#4dabf7' },
+      { name: 'Sunny Yellow', hex: 0xffd43b, css: '#ffd43b' },
+      { name: 'Mint Green', hex: 0x51cf66, css: '#51cf66' },
+      { name: 'Lavender', hex: 0xb197fc, css: '#b197fc' },
+      { name: 'Tangerine', hex: 0xff922b, css: '#ff922b' }
+    ];
+
+    const SHAPES_DATA = [
+      {
+        id: 'cube',
+        name: 'Cube',
+        shortName: 'Cube',
+        defaultColor: 0xff6b6b,
+        flatDesc: '6 squares',
+        flatTypes: ['square'],
+        faces: '6',
+        edges: '12',
+        vertices: '8',
+        funFact: 'A cube has 6 equal square faces, just like a dice or a gift box!',
+        iconSvg: `<svg viewBox="0 0 48 48" class="w-9 h-9 sm:w-11 sm:h-11"><polygon points="24,6 40,14 24,22 8,14" fill="#ff8787" stroke="#fff" stroke-width="2"/><polygon points="8,14 24,22 24,40 8,32" fill="#fa5252" stroke="#fff" stroke-width="2"/><polygon points="40,14 24,22 24,40 40,32" fill="#ff6b6b" stroke="#fff" stroke-width="2"/></svg>`
+      },
+      {
+        id: 'cuboid',
+        name: 'Rectangular Prism',
+        shortName: 'Cuboid',
+        defaultColor: 0x4dabf7,
+        flatDesc: '6 rectangles',
+        flatTypes: ['rectangle'],
+        faces: '6',
+        edges: '12',
+        vertices: '8',
+        funFact: 'A rectangular prism looks like a book, a cereal box, or a brick!',
+        iconSvg: `<svg viewBox="0 0 48 48" class="w-9 h-9 sm:w-11 sm:h-11"><polygon points="24,11 43,18 24,25 5,18" fill="#74c0fc" stroke="#fff" stroke-width="2"/><polygon points="5,18 24,25 24,38 5,31" fill="#339af0" stroke="#fff" stroke-width="2"/><polygon points="43,18 24,25 24,38 43,31" fill="#4dabf7" stroke="#fff" stroke-width="2"/></svg>`
+      },
+      {
+        id: 'sphere',
+        name: 'Sphere',
+        shortName: 'Sphere',
+        defaultColor: 0xffd43b,
+        flatDesc: '1 curved surface',
+        flatTypes: ['circle'],
+        faces: '1',
+        edges: '0',
+        vertices: '0',
+        funFact: 'A sphere is completely round with no corners, just like a soccer ball or a bubble!',
+        iconSvg: `<svg viewBox="0 0 48 48" class="w-9 h-9 sm:w-11 sm:h-11"><circle cx="24" cy="24" r="17" fill="#ffd43b" stroke="#fff" stroke-width="2.5"/><ellipse cx="18" cy="17" rx="5" ry="3" fill="#fff3bf" opacity="0.9" transform="rotate(-25 18 17)"/></svg>`
+      },
+      {
+        id: 'cylinder',
+        name: 'Cylinder',
+        shortName: 'Cylinder',
+        defaultColor: 0x51cf66,
+        flatDesc: '2 circles & 1 curved surface',
+        flatTypes: ['circle', 'rectangle'],
+        faces: '3',
+        edges: '2',
+        vertices: '0',
+        funFact: 'A cylinder can roll on its side and stand flat on its circle ends, like a soup can!',
+        iconSvg: `<svg viewBox="0 0 48 48" class="w-9 h-9 sm:w-11 sm:h-11"><path d="M10,14 L10,34 A14,6 0 0,0 38,34 L38,14 Z" fill="#51cf66" stroke="#fff" stroke-width="2"/><ellipse cx="24" cy="14" rx="14" ry="6" fill="#8ce99a" stroke="#fff" stroke-width="2"/></svg>`
+      },
+      {
+        id: 'cone',
+        name: 'Cone',
+        shortName: 'Cone',
+        defaultColor: 0xff922b,
+        flatDesc: '1 circle & 1 curved surface',
+        flatTypes: ['circle', 'triangle'],
+        faces: '2',
+        edges: '1',
+        vertices: '1',
+        funFact: 'A cone has a circle bottom and one pointy top, just like a party hat or an ice cream cone!',
+        iconSvg: `<svg viewBox="0 0 48 48" class="w-9 h-9 sm:w-11 sm:h-11"><path d="M24,6 L9,35 A15,6 0 0,0 39,35 Z" fill="#ff922b" stroke="#fff" stroke-width="2"/><ellipse cx="24" cy="35" rx="15" ry="6" fill="#ffc078" stroke="#fff" stroke-width="2" opacity="0.6"/></svg>`
+      },
+      {
+        id: 'pyramid',
+        name: 'Square Pyramid',
+        shortName: 'Pyramid',
+        defaultColor: 0xb197fc,
+        flatDesc: '1 square & 4 triangles',
+        flatTypes: ['square', 'triangle'],
+        faces: '5',
+        edges: '8',
+        vertices: '5',
+        funFact: 'A square pyramid has a square base and 4 triangle sides meeting at the top, like a tent!',
+        iconSvg: `<svg viewBox="0 0 48 48" class="w-9 h-9 sm:w-11 sm:h-11"><polygon points="24,6 7,33 24,41" fill="#9775fa" stroke="#fff" stroke-width="2"/><polygon points="24,6 24,41 41,33" fill="#b197fc" stroke="#fff" stroke-width="2"/></svg>`
+      }
+    ];
+
+    const FLAT_ICON_MAP = {
+      square: { label: 'Square', svg: `<svg class="w-5 h-5" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="#ff8787" stroke="#c92a2a" stroke-width="2"/></svg>` },
+      rectangle: { label: 'Rectangle', svg: `<svg class="w-6 h-5" viewBox="0 0 28 22"><rect x="2" y="4" width="24" height="14" rx="3" fill="#74c0fc" stroke="#1864ab" stroke-width="2"/></svg>` },
+      circle: { label: 'Circle', svg: `<svg class="w-5 h-5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffd43b" stroke="#e67700" stroke-width="2"/></svg>` },
+      triangle: { label: 'Triangle', svg: `<svg class="w-5 h-5" viewBox="0 0 24 24"><polygon points="12,3 22,20 2,20" fill="#b197fc" stroke="#5f3dc4" stroke-width="2" stroke-linejoin="round"/></svg>` }
+    };
+
+    // =========================================================================
+    // 2. WEB AUDIO API SFX & ENGLISH WEB SPEECH API (en-US)
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playTone(freq, duration = 0.14, type = 'sine', volume = 0.16, slideTo = null) {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      }
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    function playPop() {
+      playTone(460, 0.09, 'sine', 0.15, 720);
+    }
+
+    function playExplodeSfx(isOpen) {
+      if (isOpen) {
+        playTone(340, 0.12, 'triangle', 0.16, 680);
+        setTimeout(() => playTone(540, 0.16, 'sine', 0.14, 920), 60);
+      } else {
+        playTone(680, 0.12, 'triangle', 0.15, 340);
+      }
+    }
+
+    function playCorrectSfx() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, i) => {
+        setTimeout(() => playTone(n, 0.18, 'triangle', 0.18), i * 80);
+      });
+    }
+
+    function playWrongSfx() {
+      playTone(260, 0.16, 'sine', 0.15, 200);
+      setTimeout(() => playTone(210, 0.18, 'sine', 0.14, 175), 110);
+    }
+
+    function playVictorySfx() {
+      const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+      const times = [0, 110, 220, 340, 500, 620];
+      melody.forEach((freq, i) => {
+        setTimeout(() => playTone(freq, 0.25, 'triangle', 0.2), times[i]);
+      });
+    }
+
+    function speakEnglish(text) {
+      if (!soundEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-US';
+        utter.rate = 0.94;
+        utter.pitch = 1.1;
+        const voices = window.speechSynthesis.getVoices();
+        const enVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('en-us')) ||
+                        voices.find(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+        if (enVoice) utter.voice = enVoice;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        // Ignore if speech synthesis is unavailable
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS 3D SCENE (PASTEL SKY, ROUND RUG, CLOUDS, SPARKLES)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xeaf6ff, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.2, 6.2);
+    camera.lookAt(0, -0.3, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffe8cc, 0.92);
+    hemiLight.position.set(0, 15, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 0.95);
+    dirLight.position.set(6, 12, 7);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 30;
+    dirLight.shadow.camera.left = -9;
+    dirLight.shadow.camera.right = 9;
+    dirLight.shadow.camera.top = 9;
+    dirLight.shadow.camera.bottom = -9;
+    dirLight.shadow.radius = 4;
+    scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xd0ebff, 0.45);
+    fillLight.position.set(-7, 4, -5);
+    scene.add(fillLight);
+
+    // Soft pastel wooden/rug stage
+    const floorGroup = new THREE.Group();
+    const rug = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.9, 6.2, 0.35, 48),
+      new THREE.MeshStandardMaterial({ color: 0xffe3b3, roughness: 0.8, metalness: 0.05 })
+    );
+    rug.position.y = -1.75;
+    rug.receiveShadow = true;
+    floorGroup.add(rug);
+
+    const innerRug = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.9, 4.9, 0.38, 48),
+      new THREE.MeshStandardMaterial({ color: 0xfff8eb, roughness: 0.85, metalness: 0.02 })
+    );
+    innerRug.position.y = -1.74;
+    innerRug.receiveShadow = true;
+    floorGroup.add(innerRug);
+    scene.add(floorGroup);
+
+    // Fluffy floating clouds
+    const clouds = [];
+    function createCloud(x, y, z, scale) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+      [[0, 0, 0, 0.8], [-0.7, -0.15, 0, 0.55], [0.7, -0.12, 0, 0.6], [0.25, 0.35, 0, 0.45]].forEach(([px, py, pz, r]) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 16), mat);
+        m.position.set(px, py, pz);
+        g.add(m);
+      });
+      g.position.set(x, y, z);
+      g.scale.setScalar(scale);
+      g.userData = { speed: 0.002 + Math.random() * 0.003 };
+      scene.add(g);
+      clouds.push(g);
+    }
+    createCloud(-5.5, 4.2, -9, 1.1);
+    createCloud(4.8, 3.6, -11, 1.35);
+    createCloud(0.5, 5.2, -13, 0.95);
+    createCloud(-8.0, 2.2, -12, 0.85);
+
+    // Twinkling sparkles
+    const sparklesCount = 45;
+    const sparkleGeo = new THREE.BufferGeometry();
+    const sparklePos = new Float32Array(sparklesCount * 3);
+    for (let i = 0; i < sparklesCount; i++) {
+      sparklePos[i * 3] = (Math.random() - 0.5) * 14;
+      sparklePos[i * 3 + 1] = Math.random() * 7 - 1.5;
+      sparklePos[i * 3 + 2] = (Math.random() - 0.5) * 8 - 2;
+    }
+    sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePos, 3));
+    const sparkles = new THREE.Points(
+      sparkleGeo,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.85 })
+    );
+    scene.add(sparkles);
+
+    // =========================================================================
+    // 4. 3D SHAPE BUILDER (WHITE EDGE OUTLINES, SMILING FACE & 2D UNFOLD)
+    // =========================================================================
+    function addCuteFace(parent, zPos, yPos = 0.05, scale = 1) {
+      const face = new THREE.Group();
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2b2d42, roughness: 0.3 });
+      const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const blushMat = new THREE.MeshBasicMaterial({ color: 0xff99aa, transparent: true, opacity: 0.75 });
+
+      [-0.28, 0.28].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 16, 16), eyeMat);
+        eye.position.set(ex * scale, 0.08 * scale, 0);
+        face.add(eye);
+
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.038 * scale, 10, 10), shineMat);
+        shine.position.set((ex + 0.035) * scale, 0.12 * scale, 0.085 * scale);
+        face.add(shine);
+      });
+
+      [-0.44, 0.44].forEach(bx => {
+        const blush = new THREE.Mesh(new THREE.CircleGeometry(0.095 * scale, 16), blushMat);
+        blush.position.set(bx * scale, -0.06 * scale, 0);
+        face.add(blush);
+      });
+
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.12 * scale, 0.028 * scale, 8, 20, Math.PI), eyeMat);
+      smile.rotation.z = Math.PI;
+      smile.position.set(0, -0.04 * scale, 0);
+      face.add(smile);
+
+      face.position.set(0, yPos, zPos);
+      parent.add(face);
+      return face;
+    }
+
+    function createFacePanel(geo, colorHex, edgeColor = 0xffffff) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.38,
+        metalness: 0.06,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.95 })
+      );
+      mesh.add(edges);
+      return mesh;
+    }
+
+    function buildShape3D(shapeId, colorHex) {
+      const root = new THREE.Group();
+      root.userData = { shapeId, colorHex, exploded: false, explodeAmount: 0 };
+
+      const solidGroup = new THREE.Group();
+      const explodedGroup = new THREE.Group();
+      const panelList = [];
+
+      const mainMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.35,
+        metalness: 0.05
+      });
+      const whiteEdgeMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+
+      function addMainMesh(geo, faceZ, faceY = 0.05, faceScale = 1) {
+        const mesh = new THREE.Mesh(geo, mainMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 22), whiteEdgeMat));
+        solidGroup.add(mesh);
+        if (faceZ !== null) addCuteFace(solidGroup, faceZ, faceY, faceScale);
+        return mesh;
+      }
+
+      if (shapeId === 'cube') {
+        const s = 2.05;
+        addMainMesh(new THREE.BoxGeometry(s, s, s), s / 2 + 0.015, 0.05, 1.0);
+        const h = s / 2;
+        [
+          { pos: [0, 0, h], rot: [0, 0, 0], dir: [0, 0, 1] },
+          { pos: [0, 0, -h], rot: [0, Math.PI, 0], dir: [0, 0, -1] },
+          { pos: [h, 0, 0], rot: [0, Math.PI / 2, 0], dir: [1, 0, 0] },
+          { pos: [-h, 0, 0], rot: [0, -Math.PI / 2, 0], dir: [-1, 0, 0] },
+          { pos: [0, h, 0], rot: [-Math.PI / 2, 0, 0], dir: [0, 1, 0] },
+          { pos: [0, -h, 0], rot: [Math.PI / 2, 0, 0], dir: [0, -1, 0] }
+        ].forEach(c => {
+          const p = createFacePanel(new THREE.PlaneGeometry(s, s), colorHex);
+          p.position.set(...c.pos);
+          p.rotation.set(...c.rot);
+          explodedGroup.add(p);
+          panelList.push({ mesh: p, basePos: new THREE.Vector3(...c.pos), dir: new THREE.Vector3(...c.dir).multiplyScalar(0.85) });
+        });
+      }
+
+      else if (shapeId === 'cuboid') {
+        const w = 2.8, h = 1.55, d = 1.55;
+        addMainMesh(new THREE.BoxGeometry(w, h, d), d / 2 + 0.015, 0.05, 0.9);
+        [
+          { g: [w, h], pos: [0, 0, d / 2], rot: [0, 0, 0], dir: [0, 0, 1] },
+          { g: [w, h], pos: [0, 0, -d / 2], rot: [0, Math.PI, 0], dir: [0, 0, -1] },
+          { g: [d, h], pos: [w / 2, 0, 0], rot: [0, Math.PI / 2, 0], dir: [1, 0, 0] },
+          { g: [d, h], pos: [-w / 2, 0, 0], rot: [0, -Math.PI / 2, 0], dir: [-1, 0, 0] },
+          { g: [w, d], pos: [0, h / 2, 0], rot: [-Math.PI / 2, 0, 0], dir: [0, 1, 0] },
+          { g: [w, d], pos: [0, -h / 2, 0], rot: [Math.PI / 2, 0, 0], dir: [0, -1, 0] }
+        ].forEach(c => {
+          const p = createFacePanel(new THREE.PlaneGeometry(c.g[0], c.g[1]), colorHex);
+          p.position.set(...c.pos);
+          p.rotation.set(...c.rot);
+          explodedGroup.add(p);
+          panelList.push({ mesh: p, basePos: new THREE.Vector3(...c.pos), dir: new THREE.Vector3(...c.dir).multiplyScalar(0.85) });
+        });
+      }
+
+      else if (shapeId === 'sphere') {
+        const r = 1.25;
+        addMainMesh(new THREE.SphereGeometry(r, 32, 24), r + 0.01, 0.05, 1.0);
+        const topHalf = createFacePanel(new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2), colorHex);
+        const botHalf = createFacePanel(new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), colorHex);
+        const eqCircle = createFacePanel(new THREE.CircleGeometry(r, 36), 0xfff3bf, 0xff922b);
+        eqCircle.rotation.x = -Math.PI / 2;
+
+        explodedGroup.add(topHalf, botHalf, eqCircle);
+        panelList.push(
+          { mesh: topHalf, basePos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0.65, 0) },
+          { mesh: botHalf, basePos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, -0.65, 0) },
+          { mesh: eqCircle, basePos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0, 0) }
+        );
+      }
+
+      else if (shapeId === 'cylinder') {
+        const r = 1.0, h = 2.25;
+        addMainMesh(new THREE.CylinderGeometry(r, r, h, 36), r + 0.015, 0.08, 0.92);
+        const topCap = createFacePanel(new THREE.CircleGeometry(r, 32), colorHex);
+        topCap.rotation.x = -Math.PI / 2;
+        topCap.position.y = h / 2;
+
+        const botCap = createFacePanel(new THREE.CircleGeometry(r, 32), colorHex);
+        botCap.rotation.x = Math.PI / 2;
+        botCap.position.y = -h / 2;
+
+        const body = createFacePanel(new THREE.CylinderGeometry(r, r, h, 32, 1, true), colorHex);
+        explodedGroup.add(topCap, botCap, body);
+        panelList.push(
+          { mesh: topCap, basePos: new THREE.Vector3(0, h / 2, 0), dir: new THREE.Vector3(0, 0.68, 0) },
+          { mesh: botCap, basePos: new THREE.Vector3(0, -h / 2, 0), dir: new THREE.Vector3(0, -0.68, 0) },
+          { mesh: body, basePos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0, 0) }
+        );
+      }
+
+      else if (shapeId === 'cone') {
+        const r = 1.2, h = 2.55;
+        addMainMesh(new THREE.ConeGeometry(r, h, 36), 0.72, -0.45, 0.78);
+        const botCap = createFacePanel(new THREE.CircleGeometry(r, 32), colorHex);
+        botCap.rotation.x = Math.PI / 2;
+        botCap.position.y = -h / 2;
+
+        const body = createFacePanel(new THREE.ConeGeometry(r, h, 32, 1, true), colorHex);
+        explodedGroup.add(botCap, body);
+        panelList.push(
+          { mesh: botCap, basePos: new THREE.Vector3(0, -h / 2, 0), dir: new THREE.Vector3(0, -0.58, 0) },
+          { mesh: body, basePos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(0, 0.25, 0) }
+        );
+      }
+
+      else if (shapeId === 'pyramid') {
+        const r = 1.38, h = 2.45;
+        const geo = new THREE.ConeGeometry(r, h, 4);
+        geo.rotateY(Math.PI / 4);
+        addMainMesh(geo, 0.68, -0.4, 0.78);
+
+        const baseSide = r * Math.SQRT2;
+        const botSquare = createFacePanel(new THREE.PlaneGeometry(baseSide, baseSide), colorHex);
+        botSquare.rotation.x = Math.PI / 2;
+        botSquare.position.y = -h / 2;
+        explodedGroup.add(botSquare);
+        panelList.push({ mesh: botSquare, basePos: new THREE.Vector3(0, -h / 2, 0), dir: new THREE.Vector3(0, -0.62, 0) });
+
+        const halfBase = baseSide / 2;
+        [
+          { a: [-halfBase, -h / 2, halfBase], b: [halfBase, -h / 2, halfBase], d: [0, 0.12, 0.9] },
+          { a: [halfBase, -h / 2, halfBase], b: [halfBase, -h / 2, -halfBase], d: [0.9, 0.12, 0] },
+          { a: [halfBase, -h / 2, -halfBase], b: [-halfBase, -h / 2, -halfBase], d: [0, 0.12, -0.9] },
+          { a: [-halfBase, -h / 2, -halfBase], b: [-halfBase, -h / 2, halfBase], d: [-0.9, 0.12, 0] }
+        ].forEach(t => {
+          const triGeo = new THREE.BufferGeometry();
+          const verts = new Float32Array([
+            0, h / 2, 0,
+            t.a[0], t.a[1], t.a[2],
+            t.b[0], t.b[1], t.b[2]
+          ]);
+          triGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+          triGeo.computeVertexNormals();
+          const triMesh = createFacePanel(triGeo, colorHex);
+          explodedGroup.add(triMesh);
+          panelList.push({ mesh: triMesh, basePos: new THREE.Vector3(0, 0, 0), dir: new THREE.Vector3(...t.d).multiplyScalar(0.65) });
+        });
+      }
+
+      explodedGroup.visible = false;
+      root.add(solidGroup);
+      root.add(explodedGroup);
+
+      root.userData.solidGroup = solidGroup;
+      root.userData.explodedGroup = explodedGroup;
+      root.userData.panelList = panelList;
+      root.userData.mainMat = mainMat;
+      root.userData.setColor = function(newHex) {
+        root.userData.colorHex = newHex;
+        mainMat.color.setHex(newHex);
+        panelList.forEach(p => {
+          if (p.mesh.material && p.mesh.material.color) {
+            if (shapeId === 'sphere' && p.mesh === panelList[2].mesh) return;
+            p.mesh.material.color.setHex(newHex);
+          }
+        });
+      };
+
+      return root;
+    }
+
+    // =========================================================================
+    // 5. 3D CONFETTI PARTICLES
+    // =========================================================================
+    const confettiGroup = new THREE.Group();
+    scene.add(confettiGroup);
+    const confettiParticles = [];
+
+    function burstConfetti(origin = new THREE.Vector3(0, 0.6, 0), count = 55) {
+      const palette = [0xff6b6b, 0xffd43b, 0x51cf66, 0x4dabf7, 0xb197fc, 0xff922b, 0xff85c0];
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.18, 0.28),
+          new THREE.MeshBasicMaterial({ color: palette[i % palette.length], side: THREE.DoubleSide })
+        );
+        m.position.copy(origin);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.08 + Math.random() * 0.14;
+        m.userData = {
+          vx: Math.cos(angle) * speed,
+          vy: 0.12 + Math.random() * 0.16,
+          vz: Math.sin(angle) * speed,
+          rx: (Math.random() - 0.5) * 0.25,
+          ry: (Math.random() - 0.5) * 0.25,
+          life: 1.0
+        };
+        confettiGroup.add(m);
+        confettiParticles.push(m);
+      }
+    }
+
+    // =========================================================================
+    // 6. GAME STATE & UI
+    // =========================================================================
+    let currentMode = 'explore'; // 'explore' | 'quiz'
+    let currentShapeIndex = 0;
+    let currentColorIndex = 0;
+    let isExploded = false;
+    let activeExploreModel = null;
+
+    let quizStars = 0;
+    const QUIZ_GOAL = 10;
+    let quizOptions = [];
+    let quizTargetShape = null;
+    let quizQuestionText = '';
+    let quizLocked = false;
+
+    const exploreGroup = new THREE.Group();
+    const quizGroup = new THREE.Group();
+    scene.add(exploreGroup);
+    scene.add(quizGroup);
+
+    const shapeCardsEl = document.getElementById('shape-cards');
+    SHAPES_DATA.forEach((shape, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'shape-card toy-btn toy-card rounded-2xl px-3 py-2 flex flex-col items-center justify-center min-w-[82px] sm:min-w-[104px] shrink-0 gap-1';
+      btn.innerHTML = `
+        ${shape.iconSvg}
+        <span class="font-extrabold text-[11px] sm:text-xs text-slate-700 leading-tight text-center">${shape.shortName}</span>
+      `;
+      btn.addEventListener('click', () => {
+        playPop();
+        selectExploreShape(idx, true);
+      });
+      shapeCardsEl.appendChild(btn);
+    });
+
+    function updateInfoPanel(shape) {
+      document.getElementById('info-name').textContent = shape.name;
+      document.getElementById('info-2d-desc').textContent = shape.flatDesc;
+      document.getElementById('info-faces').textContent = shape.faces;
+      document.getElementById('info-edges').textContent = shape.edges;
+      document.getElementById('info-vertices').textContent = shape.vertices;
+
+      const iconsWrap = document.getElementById('info-2d-icons');
+      iconsWrap.innerHTML = '';
+      shape.flatTypes.forEach(ft => {
+        const info = FLAT_ICON_MAP[ft];
+        const tag = document.createElement('div');
+        tag.className = 'bg-white border border-sky-200 rounded-xl px-2 py-1 flex items-center gap-1.5 text-xs font-extrabold text-slate-700 shadow-sm';
+        tag.innerHTML = `${info.svg}<span>${info.label}</span>`;
+        iconsWrap.appendChild(tag);
+      });
+
+      document.getElementById('explode-label').textContent = isExploded ? 'Fold 3D' : 'Unfold 2D';
+    }
+
+    function selectExploreShape(index, speak = false) {
+      currentShapeIndex = index;
+      isExploded = false;
+      const shape = SHAPES_DATA[index];
+
+      Array.from(shapeCardsEl.children).forEach((el, i) => {
+        el.classList.toggle('active', i === index);
+      });
+
+      while (exploreGroup.children.length > 0) {
+        exploreGroup.remove(exploreGroup.children[0]);
+      }
+      activeExploreModel = buildShape3D(shape.id, shape.defaultColor);
+      activeExploreModel.rotation.set(0.18, -0.35, 0);
+      positionExploreModel();
+      exploreGroup.add(activeExploreModel);
+
+      updateInfoPanel(shape);
+      if (speak) speakEnglish(shape.name);
+    }
+
+    function positionExploreModel() {
+      if (!activeExploreModel) return;
+      const isWide = window.innerWidth >= 768;
+      activeExploreModel.position.set(isWide ? -1.1 : -0.15, 0.5, 0);
+      activeExploreModel.scale.setScalar(isWide ? 1.0 : 0.82);
+    }
+
+    let toastTimer = null;
+    function showToast(text, colorClass = 'text-pink-600') {
+      const wrap = document.getElementById('toast-msg');
+      const txt = document.getElementById('toast-text');
+      txt.textContent = text;
+      txt.className = `toy-card animate-pop rounded-full px-6 py-2.5 font-black text-lg sm:text-2xl border-4 border-white whitespace-nowrap ${colorClass}`;
+      wrap.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => wrap.classList.add('hidden'), 1500);
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      playPop();
+      document.getElementById('btn-mode-explore').classList.toggle('active', mode === 'explore');
+      document.getElementById('btn-mode-quiz').classList.toggle('active', mode === 'quiz');
+
+      if (mode === 'explore') {
+        document.getElementById('info-panel').classList.remove('hidden');
+        document.getElementById('explore-footer').classList.remove('hidden');
+        document.getElementById('quiz-panel').classList.add('hidden');
+        exploreGroup.visible = true;
+        quizGroup.visible = false;
+        selectExploreShape(currentShapeIndex, false);
+      } else {
+        document.getElementById('info-panel').classList.add('hidden');
+        document.getElementById('explore-footer').classList.add('hidden');
+        document.getElementById('quiz-panel').classList.remove('hidden');
+        exploreGroup.visible = false;
+        quizGroup.visible = true;
+        buildQuizAllSix();
+        startQuizRound();
+      }
+    }
+
+    // Build ALL 6 floating 3D shapes in a playful 2x3 grid for Quiz Mode
+    function buildQuizAllSix() {
+      while (quizGroup.children.length > 0) {
+        quizGroup.remove(quizGroup.children[0]);
+      }
+      quizOptions = [];
+
+      const isNarrow = window.innerWidth < 640;
+      const cols = isNarrow ? 2 : 3;
+      const rows = isNarrow ? 3 : 2;
+      const xSpacing = isNarrow ? 2.4 : 3.0;
+      const ySpacing = isNarrow ? 1.9 : 2.4;
+      const baseScale = isNarrow ? 0.52 : 0.64;
+
+      const shuffled = [...SHAPES_DATA].sort(() => Math.random() - 0.5);
+      shuffled.forEach((shape, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = (col - (cols - 1) / 2) * xSpacing;
+        // Center rows in open space between top header/prompt and bottom bar (e.g. y = 1.6 and y = -0.8 for 2x3)
+        const y = isNarrow ? ((rows - 1) / 2 - row) * ySpacing + 0.35 : (row === 0 ? 1.6 : -0.8);
+
+        const model = buildShape3D(shape.id, SHAPE_COLORS[i % SHAPE_COLORS.length].hex);
+        model.position.set(x, y, 0);
+        model.scale.setScalar(baseScale);
+        model.userData.baseX = x;
+        model.userData.baseY = y;
+        model.userData.baseScale = baseScale;
+        model.userData.jumpVel = 0;
+        model.userData.shakeTime = 0;
+        model.userData.shapeData = shape;
+        quizGroup.add(model);
+        quizOptions.push(model);
+      });
+    }
+
+    function startQuizRound() {
+      quizLocked = false;
+      const prevId = quizTargetShape ? quizTargetShape.id : null;
+      const candidates = SHAPES_DATA.filter(s => s.id !== prevId);
+      quizTargetShape = candidates[Math.floor(Math.random() * candidates.length)];
+
+      quizQuestionText = `Tap the ${quizTargetShape.name.toUpperCase()}!`;
+      document.getElementById('quiz-question').textContent = quizQuestionText;
+      speakEnglish(quizQuestionText);
+    }
+
+    function updateQuizUI() {
+      document.getElementById('quiz-stars').textContent = quizStars;
+      document.getElementById('quiz-progress').style.width = `${Math.min(100, (quizStars / QUIZ_GOAL) * 100)}%`;
+    }
+
+    // =========================================================================
+    // 7. HUD BUTTON EVENTS
+    // =========================================================================
+    document.getElementById('btn-mode-explore').addEventListener('click', () => setMode('explore'));
+    document.getElementById('btn-mode-quiz').addEventListener('click', () => setMode('quiz'));
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('btn-sound').textContent = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) playPop();
+    });
+
+    document.getElementById('btn-speak').addEventListener('click', () => {
+      const shape = SHAPES_DATA[currentShapeIndex];
+      playPop();
+      speakEnglish(`${shape.name}. ${shape.funFact}`);
+    });
+
+    document.getElementById('btn-cycle-color').addEventListener('click', () => {
+      playPop();
+      if (!activeExploreModel) return;
+      currentColorIndex = (currentColorIndex + 1) % SHAPE_COLORS.length;
+      activeExploreModel.userData.setColor(SHAPE_COLORS[currentColorIndex].hex);
+    });
+
+    document.getElementById('btn-quiz-speak').addEventListener('click', () => {
+      playPop();
+      speakEnglish(quizQuestionText);
+    });
+
+    document.getElementById('btn-explode').addEventListener('click', () => {
+      if (!activeExploreModel) return;
+      isExploded = !isExploded;
+      activeExploreModel.userData.exploded = isExploded;
+      playExplodeSfx(isExploded);
+      document.getElementById('explode-label').textContent = isExploded ? 'Fold 3D' : 'Unfold 2D';
+    });
+
+    document.getElementById('btn-play-again').addEventListener('click', () => {
+      quizStars = 0;
+      updateQuizUI();
+      document.getElementById('victory-modal').classList.add('hidden');
+      playPop();
+      buildQuizAllSix();
+      startQuizRound();
+    });
+
+    document.getElementById('btn-back-explore').addEventListener('click', () => {
+      quizStars = 0;
+      updateQuizUI();
+      document.getElementById('victory-modal').classList.add('hidden');
+      setMode('explore');
+    });
+
+    // =========================================================================
+    // 8. TOUCH / MOUSE CONTROLS (360° SPIN & DIRECT 3D RAYCAST TAP)
+    // =========================================================================
+    let isDragging = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let lastInteractTime = 0;
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const domEl = renderer.domElement;
+
+    function handlePointerDown(clientX, clientY) {
+      ensureAudio();
+      if (currentMode === 'explore') {
+        isDragging = true;
+        lastPointerX = clientX;
+        lastPointerY = clientY;
+        lastInteractTime = performance.now();
+      } else if (currentMode === 'quiz' && !quizLocked) {
+        const rect = domEl.getBoundingClientRect();
+        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+
+        const hits = raycaster.intersectObjects(quizGroup.children, true);
+        if (hits.length > 0) {
+          let obj = hits[0].object;
+          while (obj.parent && obj.parent !== quizGroup) {
+            obj = obj.parent;
+          }
+          if (obj && obj.userData && obj.userData.shapeData) {
+            handleQuizPick(obj);
+          }
+        }
+      }
+    }
+
+    function handlePointerMove(clientX, clientY) {
+      if (currentMode !== 'explore' || !isDragging || !activeExploreModel) return;
+      const dx = clientX - lastPointerX;
+      const dy = clientY - lastPointerY;
+      activeExploreModel.rotation.y += dx * 0.011;
+      activeExploreModel.rotation.x += dy * 0.011;
+      activeExploreModel.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, activeExploreModel.rotation.x));
+      lastPointerX = clientX;
+      lastPointerY = clientY;
+      lastInteractTime = performance.now();
+    }
+
+    function handlePointerUp() {
+      isDragging = false;
+    }
+
+    function handleQuizPick(model) {
+      const picked = model.userData.shapeData;
+      if (picked.id === quizTargetShape.id) {
+        quizLocked = true;
+        quizStars++;
+        updateQuizUI();
+        model.userData.jumpVel = 0.22;
+        playCorrectSfx();
+        burstConfetti(model.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 60);
+        showToast('Awesome job! ⭐', 'text-emerald-600');
+        speakEnglish(`Yay! That's the ${picked.name}!`);
+
+        if (quizStars >= QUIZ_GOAL) {
+          setTimeout(() => {
+            playVictorySfx();
+            burstConfetti(new THREE.Vector3(0, 1.5, 0), 95);
+            document.getElementById('victory-modal').classList.remove('hidden');
+          }, 950);
+        } else {
+          setTimeout(() => startQuizRound(), 1450);
+        }
+      } else {
+        model.userData.shakeTime = 0.45;
+        playWrongSfx();
+        showToast('Oops! Try again!', 'text-orange-500');
+        speakEnglish('Oops! Try again!');
+      }
+    }
+
+    domEl.addEventListener('mousedown', e => handlePointerDown(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => handlePointerMove(e.clientX, e.clientY));
+    window.addEventListener('mouseup', handlePointerUp);
+
+    domEl.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    domEl.addEventListener('touchmove', e => {
+      if (e.touches.length === 1) {
+        e.preventDefault();
+        handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+
+    document.addEventListener('gesturestart', e => e.preventDefault());
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (currentMode === 'explore') {
+        positionExploreModel();
+      } else {
+        camera.position.set(0, 1.2, 8.2);
+        camera.lookAt(0, 0.1, 0);
+        buildQuizAllSix();
+      }
+    });
+
+    // =========================================================================
+    // 9. ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      clouds.forEach(c => {
+        c.position.x += c.userData.speed;
+        if (c.position.x > 11) c.position.x = -11;
+      });
+
+      sparkles.rotation.y += 0.0008;
+
+      if (currentMode === 'explore' && activeExploreModel) {
+        if (!isDragging && performance.now() - lastInteractTime > 1800) {
+          activeExploreModel.rotation.y += 0.0065;
+        }
+
+        // Smooth Unfold 2D animation + camera pullback + scale down so Cone/Cylinder never clip
+        const targetExp = activeExploreModel.userData.exploded ? 1 : 0;
+        activeExploreModel.userData.explodeAmount += (targetExp - activeExploreModel.userData.explodeAmount) * 0.12;
+        const amt = activeExploreModel.userData.explodeAmount;
+
+        const isWide = window.innerWidth >= 768;
+        const baseScale = isWide ? 1.0 : 0.82;
+        const unfoldedScale = isWide ? 0.72 : 0.62;
+        const currentScale = THREE.MathUtils.lerp(baseScale, unfoldedScale, amt);
+        activeExploreModel.scale.setScalar(currentScale);
+
+        const baseY = 0.5;
+        const unfoldedY = 0.35;
+        activeExploreModel.position.y = THREE.MathUtils.lerp(baseY, unfoldedY, amt) + Math.sin(elapsed * 2.1) * 0.08;
+
+        const targetCamZ = THREE.MathUtils.lerp(6.2, 8.8, amt);
+        const targetCamY = THREE.MathUtils.lerp(1.2, 1.35, amt);
+        camera.position.z += (targetCamZ - camera.position.z) * 0.1;
+        camera.position.y += (targetCamY - camera.position.y) * 0.1;
+        camera.lookAt(0, -0.15, 0);
+
+        if (amt > 0.02) {
+          activeExploreModel.userData.solidGroup.visible = false;
+          activeExploreModel.userData.explodedGroup.visible = true;
+          activeExploreModel.userData.panelList.forEach(p => {
+            p.mesh.position.copy(p.basePos).addScaledVector(p.dir, amt);
+          });
+        } else {
+          activeExploreModel.userData.solidGroup.visible = true;
+          activeExploreModel.userData.explodedGroup.visible = false;
+        }
+      }
+
+      if (currentMode === 'quiz') {
+        camera.position.z += (8.2 - camera.position.z) * 0.1;
+        camera.position.y += (1.2 - camera.position.y) * 0.1;
+        camera.lookAt(0, 0.1, 0);
+        quizOptions.forEach((m, i) => {
+          m.rotation.y += 0.007;
+          if (m.userData.jumpVel !== 0 || m.position.y > m.userData.baseY + 0.01) {
+            m.position.y += m.userData.jumpVel;
+            m.userData.jumpVel -= 0.014;
+            if (m.position.y <= m.userData.baseY) {
+              m.position.y = m.userData.baseY;
+              m.userData.jumpVel = 0;
+            }
+          } else {
+            m.position.y = m.userData.baseY + Math.sin(elapsed * 2.3 + i * 1.1) * 0.1;
+          }
+
+          if (m.userData.shakeTime > 0) {
+            m.userData.shakeTime -= dt;
+            m.position.x = m.userData.baseX + Math.sin(m.userData.shakeTime * 42) * 0.14;
+          } else {
+            m.position.x = m.userData.baseX;
+          }
+        });
+      }
+
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.position.x += p.userData.vx;
+        p.position.y += p.userData.vy;
+        p.position.z += p.userData.vz;
+        p.userData.vy -= 0.0065;
+        p.rotation.x += p.userData.rx;
+        p.rotation.y += p.userData.ry;
+        p.userData.life -= 0.012;
+        if (p.userData.life <= 0) {
+          confettiGroup.remove(p);
+          p.geometry.dispose();
+          p.material.dispose();
+          confettiParticles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function() {
+      selectExploreShape(0, false);
+      animate();
+    };
+  </script>
+</body>
+</html>

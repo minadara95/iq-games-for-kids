@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wonder Golf 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;600;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+    }
+
+    .font-display {
+      font-family: 'Fredoka', 'Inter', sans-serif;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+    }
+
+    .btn-pill {
+      transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-pill:active {
+      transform: scale(0.95);
+    }
+
+    input[type="range"].power-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #34d399 0%, #fbbf24 55%, #f43f5e 100%);
+      outline: none;
+    }
+    input[type="range"].power-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #0f172a;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+
+    .toast-anim {
+      animation: toastPop 1.6s ease forwards;
+    }
+    @keyframes toastPop {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.94); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      80% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Top Compact HUD -->
+  <header id="hud-top" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2 text-white flex items-center gap-3 pointer-events-auto">
+      <div>
+        <div id="hud-course" class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Green Park</div>
+        <div class="font-display text-base sm:text-lg font-bold leading-tight">
+          Hole <span id="hud-hole">1</span>/3 <span class="text-slate-300 text-sm font-medium">· Par <span id="hud-par">3</span></span>
+        </div>
+      </div>
+      <div class="h-7 w-px bg-white/15"></div>
+      <div class="flex items-center gap-3 text-sm">
+        <div class="text-center">
+          <div class="text-[10px] uppercase text-slate-300">Strokes</div>
+          <div id="hud-strokes" class="font-display font-bold text-base text-white">0</div>
+        </div>
+        <div class="text-center">
+          <div class="text-[10px] uppercase text-slate-300">Stars</div>
+          <div id="hud-stars" class="font-display font-bold text-base text-amber-300">0/3</div>
+        </div>
+        <div class="text-center hidden sm:block">
+          <div class="text-[10px] uppercase text-slate-300">Total</div>
+          <div id="hud-total" class="font-display font-bold text-base text-sky-300">0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="btn-course-menu" class="btn-pill glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/15">
+        Courses
+      </button>
+      <button id="btn-cam" class="btn-pill glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-emerald-200 hover:bg-white/15">
+        Cam: Follow
+      </button>
+      <button id="btn-penalty" class="btn-pill glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-amber-200 hover:bg-white/15">
+        Penalty: ON
+      </button>
+      <button id="btn-reset" class="btn-pill glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-rose-200 hover:bg-white/15">
+        Reset
+      </button>
+      <button id="btn-scorecard" class="btn-pill glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-sky-200 hover:bg-white/15">
+        Card
+      </button>
+      <button id="btn-sound" class="btn-pill glass-panel rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/15" aria-label="Toggle Sound">
+        SFX: ON
+      </button>
+    </div>
+  </header>
+
+  <!-- Bottom Shot Controls (iPad Touch & Desktop Friendly) -->
+  <footer id="hud-bottom" class="fixed bottom-3 left-3 right-3 z-20 flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2 text-xs text-slate-200 pointer-events-auto max-w-md text-center sm:text-left">
+      <span class="font-semibold text-white">Drag ball</span> back to aim &amp; power · <span class="font-semibold text-emerald-300">Drag sky</span> to orbit · <span class="font-semibold text-sky-300">Pinch/Scroll</span> to zoom
+    </div>
+
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto w-full sm:w-auto justify-between sm:justify-start">
+      <div class="flex items-center gap-2 flex-1 sm:w-44">
+        <span class="text-xs font-semibold text-amber-300 whitespace-nowrap">Power</span>
+        <input id="power-slider" type="range" min="15" max="100" value="55" class="power-slider w-full" />
+        <span id="power-label" class="font-display text-sm font-bold text-white w-10 text-right">55%</span>
+      </div>
+      <button id="btn-putt" class="btn-pill bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold text-sm px-4 py-2 rounded-xl shadow-lg">
+        Putt
+      </button>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed top-20 left-1/2 z-30 pointer-events-none"></div>
+
+  <!-- Course & Hole Selector Modal -->
+  <div id="course-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-5 sm:p-6 text-white">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold">Wonder Golf 3D</h2>
+          <p class="text-xs sm:text-sm text-slate-300">Choose a course and hole · 9 handcrafted 3D holes</p>
+        </div>
+        <button id="close-course-modal" class="btn-pill rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-sm font-semibold">Close</button>
+      </div>
+      <div id="course-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Scorecard Modal -->
+  <div id="scorecard-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-5 sm:p-6 text-white">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold">Scorecard</h2>
+          <p id="scorecard-summary" class="text-xs sm:text-sm text-slate-300">Total Strokes · Bonus Stars</p>
+        </div>
+        <button id="close-scorecard-modal" class="btn-pill rounded-xl bg-white/10 hover:bg-white/20 px-3 py-1.5 text-sm font-semibold">Close</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="border-b border-white/15 text-slate-300 text-xs uppercase">
+              <th class="py-2 pr-2">Course</th>
+              <th class="py-2 px-2">Hole</th>
+              <th class="py-2 px-2">Par</th>
+              <th class="py-2 px-2">Strokes</th>
+              <th class="py-2 px-2">Stars</th>
+              <th class="py-2 pl-2">Action</th>
+            </tr>
+          </thead>
+          <tbody id="scorecard-body" class="divide-y divide-white/10"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hole Complete / Course Victory Banner -->
+  <div id="hole-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-center text-white">
+      <div id="hole-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-400/20 text-emerald-300 mb-2">
+        Hole Complete!
+      </div>
+      <h2 id="hole-title" class="font-display text-3xl font-bold mb-1">Birdie!</h2>
+      <p id="hole-stats" class="text-sm text-slate-200 mb-5">Strokes: 2 · Par: 3 · Stars: 3/3</p>
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button id="btn-replay-hole" class="btn-pill rounded-xl bg-white/15 hover:bg-white/25 px-4 py-2.5 text-sm font-semibold">
+          Replay Hole
+        </button>
+        <button id="btn-next-hole" class="btn-pill rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-display font-bold px-5 py-2.5 text-sm shadow-lg">
+          Next Hole
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PROCEDURAL WEB AUDIO API SOUND ENGINE
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!enabled) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function tone(freq, type, duration, volume, endFreq = null, delay = 0) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      function noise(duration, volume, filterFreq = 900) {
+        const c = ensureCtx();
+        if (!c) return;
+        const bufferSize = Math.floor(c.sampleRate * duration);
+        const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+        }
+        const src = c.createBufferSource();
+        src.buffer = buffer;
+        const filter = c.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = filterFreq;
+        const gain = c.createGain();
+        gain.gain.value = volume;
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(c.destination);
+        src.start();
+      }
+
+      return {
+        setEnabled(v) { enabled = v; },
+        isEnabled() { return enabled; },
+        putt(powerRatio = 0.5) {
+          tone(220 + powerRatio * 180, 'triangle', 0.11, 0.22, 75);
+          noise(0.06, 0.12, 1600);
+        },
+        bounce(intensity = 0.6) {
+          tone(160 + intensity * 120, 'sine', 0.1, Math.min(0.24, 0.08 + intensity * 0.16), 65);
+        },
+        bumper() {
+          tone(340, 'square', 0.12, 0.14, 110);
+          noise(0.09, 0.14, 700);
+        },
+        sand() {
+          noise(0.14, 0.12, 2200);
+        },
+        splash() {
+          noise(0.38, 0.24, 1100);
+          tone(280, 'sine', 0.28, 0.12, 95);
+        },
+        star() {
+          tone(660, 'sine', 0.14, 0.16, 990, 0);
+          tone(990, 'triangle', 0.2, 0.14, 1320, 0.07);
+        },
+        cup() {
+          tone(523.25, 'triangle', 0.18, 0.18, 523.25, 0);
+          tone(659.25, 'triangle', 0.2, 0.18, 659.25, 0.1);
+          tone(783.99, 'triangle', 0.35, 0.2, 783.99, 0.2);
+        },
+        fanfare() {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((n, idx) => tone(n, 'triangle', 0.35, 0.18, n * 1.01, idx * 0.12));
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. COURSE & HOLE DEFINITIONS (3 COURSES x 3 HOLES = 9 HOLES)
+    // =========================================================================
+    const COURSES = [
+      {
+        id: 'park',
+        name: 'Green Park',
+        skyTop: 0x38bdf8,
+        skyBottom: 0xdbf4ff,
+        fog: 0xbfe8ff,
+        deckColor: 0x22c55e,
+        fairwayColor: 0x4ade80,
+        greenColor: 0x86efac,
+        railColor: 0xf8fafc,
+        sandColor: 0xfde68a,
+        waterColor: 0x0ea5e9,
+        propType: 'tree',
+        holes: [
+          {
+            name: 'Meadow Warmup',
+            par: 3,
+            tee: { x: 0, z: 16 },
+            cup: { x: 0, z: -15 },
+            bounds: { minX: -10, maxX: 10, minZ: -22, maxZ: 22 },
+            sands: [{ x: -4.8, z: 1, rx: 2.6, rz: 3.4 }],
+            waters: [],
+            pillars: [{ x: 3.2, z: -3, r: 1.1, h: 2.6 }],
+            ramps: [],
+            bumpers: [],
+            windmills: [{ x: 0, z: -7.5, armLen: 4.2, speed: 1.2, height: 1.2 }],
+            stars: [
+              { x: -3.2, z: 7 },
+              { x: 3.6, z: -1 },
+              { x: 0, z: -11.5 }
+            ]
+          },
+          {
+            name: 'Bridge Over Brook',
+            par: 4,
+            tee: { x: 0, z: 19 },
+            cup: { x: 0, z: -19 },
+            bounds: { minX: -11, maxX: 11, minZ: -25, maxZ: 25 },
+            sands: [{ x: 5.8, z: 11, rx: 2.7, rz: 2.7 }],
+            waters: [{ x: 0, z: 0, rx: 11, rz: 4.2 }],
+            pillars: [],
+            ramps: [{ x: 0, z: 0, w: 5.2, d: 10.5, dirX: 0, dirZ: -1, height: 0.9 }],
+            bumpers: [{ x: 0, z: -10, r: 1.35, axis: 'x', range: 5.5, speed: 1.5, phase: 0 }],
+            windmills: [],
+            stars: [
+              { x: -4.5, z: 11 },
+              { x: 0, z: 0 },
+              { x: 4.2, z: -13 }
+            ]
+          },
+          {
+            name: 'Twin Mill Gardens',
+            par: 4,
+            tee: { x: -4, z: 20 },
+            cup: { x: 4, z: -20 },
+            bounds: { minX: -12, maxX: 12, minZ: -26, maxZ: 26 },
+            sands: [
+              { x: -5, z: -3, rx: 3.0, rz: 3.2 },
+              { x: 6, z: 8, rx: 2.8, rz: 2.8 }
+            ],
+            waters: [{ x: -6.5, z: -14, rx: 3.6, rz: 3.2 }],
+            pillars: [
+              { x: 0, z: 6, r: 1.2, h: 3.2 },
+              { x: 0, z: -8, r: 1.2, h: 3.2 }
+            ],
+            ramps: [],
+            bumpers: [
+              { x: 3.5, z: 0, r: 1.3, axis: 'z', range: 5.0, speed: 1.7, phase: 1.1 }
+            ],
+            windmills: [
+              { x: 4, z: -13, armLen: 4.0, speed: 1.4, height: 1.2 }
+            ],
+            stars: [
+              { x: 0, z: 12 },
+              { x: 5.5, z: -2 },
+              { x: 0, z: -16 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'desert',
+        name: 'Sunny Desert',
+        skyTop: 0xf59e0b,
+        skyBottom: 0xfef3c7,
+        fog: 0xfde68a,
+        deckColor: 0xeab308,
+        fairwayColor: 0xfacc15,
+        greenColor: 0x4ade80,
+        railColor: 0xfef08a,
+        sandColor: 0xd97706,
+        waterColor: 0x06b6d4,
+        propType: 'cactus',
+        holes: [
+          {
+            name: 'Dune Corridor',
+            par: 3,
+            tee: { x: 0, z: 16 },
+            cup: { x: 0, z: -16 },
+            bounds: { minX: -10, maxX: 10, minZ: -22, maxZ: 22 },
+            sands: [
+              { x: -3.5, z: 4, rx: 3.2, rz: 3.6 },
+              { x: 3.8, z: -5, rx: 3.0, rz: 3.0 }
+            ],
+            waters: [],
+            pillars: [
+              { x: -3.5, z: -9, r: 1.25, h: 3.8 },
+              { x: 3.5, z: 9, r: 1.25, h: 3.8 }
+            ],
+            ramps: [],
+            bumpers: [{ x: 0, z: 0, r: 1.4, axis: 'x', range: 5.2, speed: 1.8, phase: 0.4 }],
+            windmills: [],
+            stars: [
+              { x: 4.5, z: 3 },
+              { x: -4.5, z: -3 },
+              { x: 0, z: -11 }
+            ]
+          },
+          {
+            name: 'Oasis Crossing',
+            par: 4,
+            tee: { x: -5, z: 18 },
+            cup: { x: 5, z: -18 },
+            bounds: { minX: -11, maxX: 11, minZ: -24, maxZ: 24 },
+            sands: [{ x: 0, z: 11, rx: 4.2, rz: 2.8 }],
+            waters: [{ x: 0, z: -2, rx: 7.5, rz: 4.8 }],
+            pillars: [{ x: -4.5, z: -10, r: 1.2, h: 3.4 }],
+            ramps: [{ x: 2.5, z: -2, w: 4.8, d: 10.2, dirX: 0, dirZ: -1, height: 0.85 }],
+            bumpers: [],
+            windmills: [{ x: 4.5, z: -11, armLen: 3.8, speed: 1.35, height: 1.2 }],
+            stars: [
+              { x: -5, z: 7 },
+              { x: 2.5, z: -2 },
+              { x: 5, z: -13 }
+            ]
+          },
+          {
+            name: 'Pyramid Gauntlet',
+            par: 5,
+            tee: { x: 0, z: 21 },
+            cup: { x: 0, z: -21 },
+            bounds: { minX: -12, maxX: 12, minZ: -27, maxZ: 27 },
+            sands: [
+              { x: -5.5, z: 8, rx: 3.4, rz: 3.4 },
+              { x: 5.5, z: -8, rx: 3.4, rz: 3.4 }
+            ],
+            waters: [{ x: -7, z: -15, rx: 3.4, rz: 3.4 }],
+            pillars: [
+              { x: -3.2, z: 0, r: 1.3, h: 4.4 },
+              { x: 3.2, z: 0, r: 1.3, h: 4.4 }
+            ],
+            ramps: [],
+            bumpers: [
+              { x: 0, z: 10, r: 1.35, axis: 'x', range: 6.2, speed: 2.0, phase: 0 },
+              { x: 0, z: -11, r: 1.35, axis: 'x', range: 6.2, speed: 2.0, phase: 2.1 }
+            ],
+            windmills: [{ x: 0, z: 0, armLen: 4.4, speed: 1.5, height: 1.2 }],
+            stars: [
+              { x: 5.5, z: 12 },
+              { x: 0, z: 5 },
+              { x: 5.5, z: -14 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'frost',
+        name: 'Frost Kingdom',
+        skyTop: 0x1d4ed8,
+        skyBottom: 0xe0f2fe,
+        fog: 0xbae6fd,
+        deckColor: 0xe2e8f0,
+        fairwayColor: 0xf1f5f9,
+        greenColor: 0x67e8f9,
+        railColor: 0x93c5fd,
+        sandColor: 0xcbd5e1,
+        waterColor: 0x0284c7,
+        propType: 'pine',
+        holes: [
+          {
+            name: 'Glacier Glide',
+            par: 3,
+            tee: { x: 0, z: 16 },
+            cup: { x: 0, z: -16 },
+            bounds: { minX: -10, maxX: 10, minZ: -22, maxZ: 22 },
+            sands: [],
+            waters: [{ x: 5.5, z: 2, rx: 3.2, rz: 4.0 }],
+            pillars: [{ x: -3.6, z: -4, r: 1.2, h: 3.6 }],
+            ramps: [],
+            bumpers: [{ x: -2.5, z: 6, r: 1.35, axis: 'x', range: 5.2, speed: 1.9, phase: 0.7 }],
+            windmills: [{ x: 0, z: -9.5, armLen: 4.0, speed: 1.6, height: 1.2 }],
+            stars: [
+              { x: -4.8, z: 10 },
+              { x: -2.2, z: -1 },
+              { x: 3.5, z: -12 }
+            ]
+          },
+          {
+            name: 'Crystal Channel',
+            par: 4,
+            tee: { x: 4, z: 19 },
+            cup: { x: -4, z: -19 },
+            bounds: { minX: -11, maxX: 11, minZ: -25, maxZ: 25 },
+            sands: [{ x: 0, z: 10, rx: 3.5, rz: 2.5 }],
+            waters: [{ x: 0, z: -2, rx: 11, rz: 4.0 }],
+            pillars: [{ x: 4.8, z: -10, r: 1.2, h: 3.8 }],
+            ramps: [{ x: 0, z: -2, w: 5.0, d: 10.0, dirX: 0, dirZ: -1, height: 0.9 }],
+            bumpers: [{ x: -3.5, z: -12, r: 1.3, axis: 'x', range: 4.8, speed: 2.1, phase: 1.4 }],
+            windmills: [],
+            stars: [
+              { x: 5.5, z: 7 },
+              { x: 0, z: -2 },
+              { x: -5.5, z: -14 }
+            ]
+          },
+          {
+            name: 'Aurora Summit',
+            par: 5,
+            tee: { x: 0, z: 21 },
+            cup: { x: 0, z: -21 },
+            bounds: { minX: -12, maxX: 12, minZ: -27, maxZ: 27 },
+            sands: [{ x: 6.2, z: 0, rx: 3.1, rz: 3.6 }],
+            waters: [
+              { x: -6.5, z: 9, rx: 3.5, rz: 3.5 },
+              { x: 6.5, z: -12, rx: 3.5, rz: 3.5 }
+            ],
+            pillars: [
+              { x: -3.8, z: -6, r: 1.25, h: 4.2 },
+              { x: 3.8, z: 6, r: 1.25, h: 4.2 }
+            ],
+            ramps: [],
+            bumpers: [
+              { x: 0, z: 12, r: 1.35, axis: 'x', range: 6.5, speed: 2.2, phase: 0 },
+              { x: 0, z: -4, r: 1.35, axis: 'x', range: 6.5, speed: 2.2, phase: 1.9 }
+            ],
+            windmills: [{ x: 0, z: -13.5, armLen: 4.3, speed: 1.75, height: 1.2 }],
+            stars: [
+              { x: 4.5, z: 13 },
+              { x: -5.5, z: -1 },
+              { x: 0, z: -16 }
+            ]
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 3. GAME STATE & SCORECARD
+    // =========================================================================
+    const state = {
+      courseIdx: 0,
+      holeIdx: 0,
+      strokes: 0,
+      totalStrokes: 0,
+      penaltyEnabled: true,
+      cameraMode: 'follow', // 'follow' | 'overview'
+      power: 0.55,
+      ball: {
+        x: 0, y: 0.45, z: 16,
+        vx: 0, vz: 0,
+        radius: 0.42,
+        safeX: 0, safeZ: 16,
+        moving: false,
+        sinking: false,
+        sinkTimer: 0
+      },
+      aim: {
+        active: false,
+        angle: 0, // radians in XZ (0 = -Z)
+        power: 0.55
+      },
+      orbit: {
+        yaw: 0,
+        pitch: 0.62,
+        distance: 22,
+        manualTimer: 0,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0
+      },
+      holeCompleted: false,
+      scores: COURSES.map((c, ci) =>
+        c.holes.map((h, hi) => ({
+          courseIdx: ci,
+          holeIdx: hi,
+          courseName: c.name,
+          holeNum: hi + 1,
+          par: h.par,
+          strokes: null,
+          stars: 0,
+          collectedMask: [false, false, false]
+        }))
+      )
+    };
+
+    // =========================================================================
+    // 4. THREE.JS SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.2, 320);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Sky Dome Shader
+    const skyUniforms = {
+      topColor: { value: new THREE.Color(0x38bdf8) },
+      bottomColor: { value: new THREE.Color(0xdbf4ff) }
+    };
+    const skyMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(220, 24, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 topColor;
+          uniform vec3 bottomColor;
+          varying vec3 vWorldPos;
+          void main() {
+            float h = clamp(normalize(vWorldPos).y * 1.4, 0.0, 1.0);
+            gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.65)), 1.0);
+          }
+        `
+      })
+    );
+    scene.add(skyMesh);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 0.85);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    dirLight.position.set(24, 38, 20);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 120;
+    const d = 34;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    const worldGroup = new THREE.Group();
+    const dynamicGroup = new THREE.Group();
+    const particlesGroup = new THREE.Group();
+    const confettiGroup = new THREE.Group();
+    scene.add(worldGroup, dynamicGroup, particlesGroup, confettiGroup);
+
+    // Golf Ball
+    const ballGroup = new THREE.Group();
+    const ballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(state.ball.radius, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.05 })
+    );
+    ballMesh.castShadow = true;
+    ballMesh.receiveShadow = true;
+    ballGroup.add(ballMesh);
+    scene.add(ballGroup);
+
+    // Aiming Guide (Dotted Line + Arrow)
+    const aimGroup = new THREE.Group();
+    const aimDots = [];
+    const dotGeo = new THREE.SphereGeometry(0.16, 10, 10);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let i = 0; i < 12; i++) {
+      const dot = new THREE.Mesh(dotGeo, dotMat);
+      aimGroup.add(dot);
+      aimDots.push(dot);
+    }
+    const aimArrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.36, 0.9, 12),
+      new THREE.MeshBasicMaterial({ color: 0x34d399 })
+    );
+    aimArrow.rotation.x = Math.PI / 2;
+    aimGroup.add(aimArrow);
+    scene.add(aimGroup);
+
+    // Runtime dynamic entities
+    let bumpersRuntime = [];
+    let windmillsRuntime = [];
+    let starsRuntime = [];
+    let watersRuntime = [];
+    let cloudsRuntime = [];
+    let cupPos = { x: 0, z: -15 };
+    let flagGroup = null;
+    let cupGlowRing = null;
+    let particles = [];
+    let confetti = [];
+
+    // =========================================================================
+    // 5. UI HELPERS
+    // =========================================================================
+    function showToast(msg, tone = 'info') {
+      const wrap = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900/90 text-white border-white/20',
+        warn: 'bg-amber-950/95 text-amber-200 border-amber-400/40',
+        bad: 'bg-rose-950/95 text-rose-200 border-rose-400/40',
+        good: 'bg-emerald-950/95 text-emerald-200 border-emerald-400/40'
+      };
+      el.className = `toast-anim border rounded-2xl px-4 py-2 text-sm font-semibold shadow-xl whitespace-nowrap ${colors[tone] || colors.info}`;
+      el.textContent = msg;
+      wrap.innerHTML = '';
+      wrap.appendChild(el);
+    }
+
+    function updateHUD() {
+      const course = COURSES[state.courseIdx];
+      const hole = course.holes[state.holeIdx];
+      const rec = state.scores[state.courseIdx][state.holeIdx];
+
+      document.getElementById('hud-course').textContent = course.name;
+      document.getElementById('hud-hole').textContent = String(state.holeIdx + 1);
+      document.getElementById('hud-par').textContent = String(hole.par);
+      document.getElementById('hud-strokes').textContent = String(state.strokes);
+      document.getElementById('hud-stars').textContent = `${rec.stars}/3`;
+
+      let total = 0;
+      for (const c of state.scores) {
+        for (const h of c) {
+          if (typeof h.strokes === 'number') total += h.strokes;
+        }
+      }
+      state.totalStrokes = total;
+      document.getElementById('hud-total').textContent = String(total);
+      document.getElementById('btn-cam').textContent = `Cam: ${state.cameraMode === 'follow' ? 'Follow' : 'Overview'}`;
+      document.getElementById('btn-penalty').textContent = `Penalty: ${state.penaltyEnabled ? 'ON' : 'OFF'}`;
+      document.getElementById('btn-sound').textContent = `SFX: ${SoundFX.isEnabled() ? 'ON' : 'OFF'}`;
+    }
+
+    function clearGroup(grp) {
+      while (grp.children.length > 0) {
+        const obj = grp.children[0];
+        grp.remove(obj);
+      }
+    }
+
+    // =========================================================================
+    // 6. BUILD 3D HOLE & COURSE GEOMETRY
+    // =========================================================================
+    function createProp(type, x, z) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      if (type === 'tree') {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.44, 2.2, 7),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 })
+        );
+        trunk.position.y = 1.1;
+        trunk.castShadow = true;
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(1.9, 4.4, 7),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 })
+        );
+        crown.position.y = 3.8;
+        crown.castShadow = true;
+        g.add(trunk, crown);
+      } else if (type === 'cactus') {
+        const mat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 3.8, 8), mat);
+        body.position.y = 1.9;
+        body.castShadow = true;
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.5, 7), mat);
+        arm.position.set(0.65, 2.3, 0);
+        arm.rotation.z = -0.35;
+        arm.castShadow = true;
+        g.add(body, arm);
+      } else {
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.3, 0.4, 1.8, 7),
+          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+        );
+        trunk.position.y = 0.9;
+        const snow = new THREE.Mesh(
+          new THREE.ConeGeometry(2.0, 4.6, 7),
+          new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.55 })
+        );
+        snow.position.y = 3.6;
+        snow.castShadow = true;
+        g.add(trunk, snow);
+      }
+      return g;
+    }
+
+    function buildHole(courseIdx, holeIdx) {
+      state.courseIdx = courseIdx;
+      state.holeIdx = holeIdx;
+      state.holeCompleted = false;
+      document.getElementById('hole-modal').classList.add('hidden');
+      document.getElementById('hole-modal').classList.remove('flex');
+
+      const course = COURSES[courseIdx];
+      const hole = course.holes[holeIdx];
+      const b = hole.bounds;
+
+      // Sky & Fog
+      skyUniforms.topColor.value.setHex(course.skyTop);
+      skyUniforms.bottomColor.value.setHex(course.skyBottom);
+      scene.fog = new THREE.FogExp2(course.fog, 0.0085);
+
+      clearGroup(worldGroup);
+      clearGroup(dynamicGroup);
+      bumpersRuntime = [];
+      windmillsRuntime = [];
+      starsRuntime = [];
+      watersRuntime = [];
+      cloudsRuntime = [];
+
+      const width = b.maxX - b.minX;
+      const depth = b.maxZ - b.minZ;
+      const cx = (b.minX + b.maxX) * 0.5;
+      const cz = (b.minZ + b.maxZ) * 0.5;
+
+      // Base Terrain / Fairway
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(width + 2.4, 1.4, depth + 2.4),
+        new THREE.MeshStandardMaterial({ color: course.deckColor, roughness: 0.85 })
+      );
+      deck.position.set(cx, -0.7, cz);
+      deck.receiveShadow = true;
+      worldGroup.add(deck);
+
+      const fairway = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, depth),
+        new THREE.MeshStandardMaterial({ color: course.fairwayColor, roughness: 0.78 })
+      );
+      fairway.rotation.x = -Math.PI / 2;
+      fairway.position.set(cx, 0.01, cz);
+      fairway.receiveShadow = true;
+      worldGroup.add(fairway);
+
+      // Putting Green around Cup
+      cupPos = { x: hole.cup.x, z: hole.cup.z };
+      const green = new THREE.Mesh(
+        new THREE.CircleGeometry(4.2, 28),
+        new THREE.MeshStandardMaterial({ color: course.greenColor, roughness: 0.55 })
+      );
+      green.rotation.x = -Math.PI / 2;
+      green.position.set(cupPos.x, 0.03, cupPos.z);
+      green.receiveShadow = true;
+      worldGroup.add(green);
+
+      // Cup & Glowing Ring
+      const cupRim = new THREE.Mesh(
+        new THREE.RingGeometry(0.75, 1.02, 24),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+      );
+      cupRim.rotation.x = -Math.PI / 2;
+      cupRim.position.set(cupPos.x, 0.05, cupPos.z);
+      worldGroup.add(cupRim);
+
+      cupGlowRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.05, 1.38, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      cupGlowRing.rotation.x = -Math.PI / 2;
+      cupGlowRing.position.set(cupPos.x, 0.06, cupPos.z);
+      worldGroup.add(cupGlowRing);
+
+      // Flagpole & Pennant
+      flagGroup = new THREE.Group();
+      flagGroup.position.set(cupPos.x, 0, cupPos.z);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 5.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.3 })
+      );
+      pole.position.y = 2.6;
+      pole.castShadow = true;
+      const pennant = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.9, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 })
+      );
+      pennant.position.set(0.85, 4.6, 0);
+      pennant.castShadow = true;
+      flagGroup.add(pole, pennant);
+      worldGroup.add(flagGroup);
+
+      // Tee Pad
+      const teePad = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.12, 3.2),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.5 })
+      );
+      teePad.position.set(hole.tee.x, 0.06, hole.tee.z);
+      teePad.receiveShadow = true;
+      worldGroup.add(teePad);
+
+      // Perimeter Rails
+      const railH = 1.15;
+      const railMat = new THREE.MeshStandardMaterial({ color: course.railColor, roughness: 0.45 });
+      const wallSpecs = [
+        { x: cx, z: b.minZ - 0.5, w: width + 1.4, d: 1.0 },
+        { x: cx, z: b.maxZ + 0.5, w: width + 1.4, d: 1.0 },
+        { x: b.minX - 0.5, z: cz, w: 1.0, d: depth },
+        { x: b.maxX + 0.5, z: cz, w: 1.0, d: depth }
+      ];
+      wallSpecs.forEach((ws) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(ws.w, railH, ws.d), railMat);
+        m.position.set(ws.x, railH * 0.5, ws.z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        worldGroup.add(m);
+      });
+
+      // Sand Bunkers
+      hole.sands.forEach((s) => {
+        const sand = new THREE.Mesh(
+          new THREE.CylinderGeometry(s.rx, s.rx, 0.14, 22),
+          new THREE.MeshStandardMaterial({ color: course.sandColor, roughness: 0.96 })
+        );
+        sand.scale.set(1, 1, s.rz / s.rx);
+        sand.position.set(s.x, 0.06, s.z);
+        sand.receiveShadow = true;
+        worldGroup.add(sand);
+      });
+
+      // Water Hazards
+      hole.waters.forEach((w) => {
+        const water = new THREE.Mesh(
+          new THREE.CylinderGeometry(w.rx, w.rx, 0.22, 24),
+          new THREE.MeshStandardMaterial({
+            color: course.waterColor,
+            transparent: true,
+            opacity: 0.82,
+            roughness: 0.15,
+            metalness: 0.25
+          })
+        );
+        water.scale.set(1, 1, w.rz / w.rx);
+        water.position.set(w.x, 0.08, w.z);
+        worldGroup.add(water);
+        watersRuntime.push({ mesh: water, x: w.x, z: w.z, rx: w.rx, rz: w.rz });
+      });
+
+      // Ramps / Bridges
+      hole.ramps.forEach((r) => {
+        const bridge = new THREE.Mesh(
+          new THREE.BoxGeometry(r.w, 0.32, r.d),
+          new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.75 })
+        );
+        bridge.position.set(r.x, 0.22, r.z);
+        bridge.castShadow = true;
+        bridge.receiveShadow = true;
+        worldGroup.add(bridge);
+      });
+
+      // Pillars
+      hole.pillars.forEach((p) => {
+        const pil = new THREE.Mesh(
+          new THREE.CylinderGeometry(p.r, p.r * 1.08, p.h, 14),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 })
+        );
+        pil.position.set(p.x, p.h * 0.5, p.z);
+        pil.castShadow = true;
+        pil.receiveShadow = true;
+        worldGroup.add(pil);
+      });
+
+      // Moving Bumpers
+      hole.bumpers.forEach((bmp) => {
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(bmp.r, bmp.r, 1.35, 18),
+          new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.35, metalness: 0.2 })
+        );
+        mesh.position.set(bmp.x, 0.68, bmp.z);
+        mesh.castShadow = true;
+        dynamicGroup.add(mesh);
+        bumpersRuntime.push({ ...bmp, mesh, curX: bmp.x, curZ: bmp.z });
+      });
+
+      // Rotating Windmills
+      hole.windmills.forEach((wm) => {
+        const grp = new THREE.Group();
+        grp.position.set(wm.x, 0, wm.z);
+        const hub = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.85, 2.2, 12),
+          new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.5 })
+        );
+        hub.position.y = 1.1;
+        hub.castShadow = true;
+        const rotor = new THREE.Group();
+        rotor.position.y = wm.height;
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(wm.armLen * 2, 0.48, 0.55), bladeMat);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, wm.armLen * 2), bladeMat);
+        b1.castShadow = true;
+        b2.castShadow = true;
+        rotor.add(b1, b2);
+        grp.add(hub, rotor);
+        dynamicGroup.add(grp);
+        windmillsRuntime.push({ ...wm, rotor, angle: 0 });
+      });
+
+      // Bonus Stars (3 per hole)
+      const rec = state.scores[courseIdx][holeIdx];
+      hole.stars.forEach((st, idx) => {
+        const mesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.65, 0),
+          new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.45,
+            roughness: 0.25,
+            metalness: 0.5
+          })
+        );
+        mesh.position.set(st.x, 1.15, st.z);
+        mesh.castShadow = true;
+        mesh.visible = !rec.collectedMask[idx];
+        dynamicGroup.add(mesh);
+        starsRuntime.push({ idx, x: st.x, z: st.z, mesh, collected: rec.collectedMask[idx] });
+      });
+
+      // Decorative Perimeter Props & Mountains & Clouds
+      for (let i = 0; i < 18; i++) {
+        const side = i % 4;
+        let px = 0, pz = 0;
+        if (side === 0) { px = b.minX - 4 - (i % 3) * 3; pz = b.minZ + (i * 4.5) % depth; }
+        if (side === 1) { px = b.maxX + 4 + (i % 3) * 3; pz = b.minZ + (i * 4.5) % depth; }
+        if (side === 2) { px = b.minX + (i * 5) % width; pz = b.minZ - 5 - (i % 3) * 3; }
+        if (side === 3) { px = b.minX + (i * 5) % width; pz = b.maxZ + 5 + (i % 3) * 3; }
+        worldGroup.add(createProp(course.propType, px, pz));
+      }
+
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        const dist = 68 + (i % 2) * 18;
+        const mtn = new THREE.Mesh(
+          new THREE.ConeGeometry(18 + (i % 3) * 6, 28 + (i % 4) * 9, 6),
+          new THREE.MeshStandardMaterial({
+            color: course.id === 'frost' ? 0xcbd5e1 : (course.id === 'desert' ? 0xd97706 : 0x2d6a4f),
+            roughness: 0.95
+          })
+        );
+        mtn.position.set(Math.cos(angle) * dist, 12, Math.sin(angle) * dist);
+        worldGroup.add(mtn);
+      }
+
+      for (let i = 0; i < 10; i++) {
+        const cg = new THREE.Group();
+        const cMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+        const p1 = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 10), cMat);
+        const p2 = new THREE.Mesh(new THREE.SphereGeometry(2.3, 10, 10), cMat);
+        p2.position.set(2.8, -0.4, 0.4);
+        const p3 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 10), cMat);
+        p3.position.set(-2.6, -0.5, -0.3);
+        cg.add(p1, p2, p3);
+        cg.position.set((Math.random() - 0.5) * 120, 24 + Math.random() * 10, (Math.random() - 0.5) * 120);
+        worldGroup.add(cg);
+        cloudsRuntime.push({ mesh: cg, speed: 1.2 + Math.random() * 1.4 });
+      }
+
+      // Reset Ball & Strokes
+      state.strokes = 0;
+      state.ball.x = hole.tee.x;
+      state.ball.z = hole.tee.z;
+      state.ball.y = state.ball.radius;
+      state.ball.vx = 0;
+      state.ball.vz = 0;
+      state.ball.safeX = hole.tee.x;
+      state.ball.safeZ = hole.tee.z;
+      state.ball.moving = false;
+      state.ball.sinking = false;
+      state.ball.sinkTimer = 0;
+
+      // Default aim points toward cup
+      const dx = cupPos.x - state.ball.x;
+      const dz = cupPos.z - state.ball.z;
+      state.aim.angle = Math.atan2(-dx, -dz);
+      state.orbit.yaw = -state.aim.angle;
+
+      syncBallMesh();
+      updateHUD();
+      showToast(`${course.name} · Hole ${holeIdx + 1}: ${hole.name} (Par ${hole.par})`, 'info');
+    }
+
+    function syncBallMesh() {
+      ballGroup.position.set(state.ball.x, state.ball.y, state.ball.z);
+    }
+
+    // =========================================================================
+    // 7. PARTICLES & CONFETTI
+    // =========================================================================
+    function spawnBurst(x, y, z, color, count = 18, speed = 7) {
+      const geo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        particlesGroup.add(m);
+        const a = Math.random() * Math.PI * 2;
+        const sp = (0.35 + Math.random() * 0.85) * speed;
+        particles.push({
+          mesh: m,
+          vx: Math.cos(a) * sp,
+          vy: 2.5 + Math.random() * speed * 0.7,
+          vz: Math.sin(a) * sp,
+          life: 0.65 + Math.random() * 0.35
+        });
+      }
+    }
+
+    function spawnConfetti(x, y, z) {
+      const colors = [0xfacc15, 0x34d399, 0x38bdf8, 0xf43f5e, 0xc084fc];
+      const geo = new THREE.BoxGeometry(0.42, 0.14, 0.28);
+      for (let i = 0; i < 65; i++) {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }));
+        m.position.set(x, y + 1.2, z);
+        confettiGroup.add(m);
+        const a = Math.random() * Math.PI * 2;
+        const sp = 3 + Math.random() * 9;
+        confetti.push({
+          mesh: m,
+          vx: Math.cos(a) * sp,
+          vy: 6 + Math.random() * 8,
+          vz: Math.sin(a) * sp,
+          rotSpeed: 4 + Math.random() * 8,
+          life: 2.2 + Math.random() * 1.0
+        });
+      }
+    }
+
+    // =========================================================================
+    // 8. SHOT & PHYSICS LOOP
+    // =========================================================================
+    function puttBall(powerRatio) {
+      if (state.ball.moving || state.ball.sinking || state.holeCompleted) return;
+      const p = Math.max(0.12, Math.min(1.0, powerRatio));
+      const speed = 10 + p * 26;
+      const dirX = -Math.sin(state.aim.angle);
+      const dirZ = -Math.cos(state.aim.angle);
+      state.ball.vx = dirX * speed;
+      state.ball.vz = dirZ * speed;
+      state.ball.moving = true;
+      state.strokes += 1;
+      updateHUD();
+      SoundFX.putt(p);
+    }
+
+    function resetBallToSafe(isHazard = false) {
+      state.ball.x = state.ball.safeX;
+      state.ball.z = state.ball.safeZ;
+      state.ball.y = state.ball.radius;
+      state.ball.vx = 0;
+      state.ball.vz = 0;
+      state.ball.moving = false;
+      state.ball.sinking = false;
+      state.ball.sinkTimer = 0;
+      if (isHazard && state.penaltyEnabled) {
+        state.strokes += 1;
+        showToast('Splash! +1 Penalty Stroke', 'warn');
+      } else if (isHazard) {
+        showToast('Splash! Safe Respawn (No Penalty)', 'info');
+      }
+      updateHUD();
+      syncBallMesh();
+    }
+
+    function updatePhysics(dt) {
+      const course = COURSES[state.courseIdx];
+      const hole = course.holes[state.holeIdx];
+      const b = hole.bounds;
+      const ball = state.ball;
+
+      // Animate clouds & flag & cup ring
+      cloudsRuntime.forEach((c) => {
+        c.mesh.position.x += c.speed * dt;
+        if (c.mesh.position.x > 75) c.mesh.position.x = -75;
+      });
+      if (flagGroup) {
+        const pennant = flagGroup.children[1];
+        if (pennant) pennant.rotation.y = Math.sin(performance.now() * 0.006) * 0.25;
+      }
+      if (cupGlowRing) {
+        const pulse = 1 + Math.sin(performance.now() * 0.005) * 0.14;
+        cupGlowRing.scale.set(pulse, pulse, 1);
+      }
+
+      // Animate bumpers
+      bumpersRuntime.forEach((bmp) => {
+        const t = performance.now() * 0.001 * bmp.speed + bmp.phase;
+        const offset = Math.sin(t) * bmp.range;
+        bmp.curX = bmp.axis === 'x' ? bmp.x + offset : bmp.x;
+        bmp.curZ = bmp.axis === 'z' ? bmp.z + offset : bmp.z;
+        bmp.mesh.position.set(bmp.curX, 0.68, bmp.curZ);
+      });
+
+      // Animate windmills
+      windmillsRuntime.forEach((wm) => {
+        wm.angle += wm.speed * dt;
+        wm.rotor.rotation.y = wm.angle;
+      });
+
+      // Animate stars
+      starsRuntime.forEach((st) => {
+        if (!st.collected) {
+          st.mesh.rotation.y += 2.2 * dt;
+          st.mesh.position.y = 1.15 + Math.sin(performance.now() * 0.004 + st.idx) * 0.22;
+        }
+      });
+
+      // Ball sinking animation
+      if (ball.sinking) {
+        ball.sinkTimer += dt;
+        ball.x += (cupPos.x - ball.x) * 10 * dt;
+        ball.z += (cupPos.z - ball.z) * 10 * dt;
+        ball.y = Math.max(-0.5, ball.y - 2.6 * dt);
+        syncBallMesh();
+        if (ball.sinkTimer >= 0.45 && !state.holeCompleted) {
+          completeHole();
+        }
+        return;
+      }
+
+      if (ball.moving) {
+        ball.x += ball.vx * dt;
+        ball.z += ball.vz * dt;
+
+        // Ramp boost
+        let targetY = ball.radius;
+        for (const r of hole.ramps) {
+          if (Math.abs(ball.x - r.x) < r.w * 0.55 && Math.abs(ball.z - r.z) < r.d * 0.55) {
+            targetY = ball.radius + 0.36;
+            ball.vz -= 6.5 * dt;
+          }
+        }
+        ball.y += (targetY - ball.y) * 12 * dt;
+
+        // Sand friction
+        let drag = 1.15;
+        for (const s of hole.sands) {
+          const dx = (ball.x - s.x) / s.rx;
+          const dz = (ball.z - s.z) / s.rz;
+          if (dx * dx + dz * dz <= 1.0) {
+            drag = 4.6;
+            if (Math.random() < 0.25) SoundFX.sand();
+          }
+        }
+
+        const damp = Math.exp(-drag * dt);
+        ball.vx *= damp;
+        ball.vz *= damp;
+
+        // Perimeter Rail Collisions
+        const r = ball.radius;
+        if (ball.x - r < b.minX) { ball.x = b.minX + r; ball.vx = Math.abs(ball.vx) * 0.82; SoundFX.bounce(0.5); }
+        if (ball.x + r > b.maxX) { ball.x = b.maxX - r; ball.vx = -Math.abs(ball.vx) * 0.82; SoundFX.bounce(0.5); }
+        if (ball.z - r < b.minZ) { ball.z = b.minZ + r; ball.vz = Math.abs(ball.vz) * 0.82; SoundFX.bounce(0.5); }
+        if (ball.z + r > b.maxZ) { ball.z = b.maxZ - r; ball.vz = -Math.abs(ball.vz) * 0.82; SoundFX.bounce(0.5); }
+
+        // Pillar Collisions
+        for (const p of hole.pillars) {
+          const dx = ball.x - p.x;
+          const dz = ball.z - p.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const minD = p.r + r;
+          if (dist < minD) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            ball.x = p.x + nx * minD;
+            ball.z = p.z + nz * minD;
+            const dot = ball.vx * nx + ball.vz * nz;
+            if (dot < 0) {
+              ball.vx = (ball.vx - 2 * dot * nx) * 0.85;
+              ball.vz = (ball.vz - 2 * dot * nz) * 0.85;
+              SoundFX.bounce(0.7);
+            }
+          }
+        }
+
+        // Bumper Collisions
+        for (const bmp of bumpersRuntime) {
+          const dx = ball.x - bmp.curX;
+          const dz = ball.z - bmp.curZ;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const minD = bmp.r + r;
+          if (dist < minD) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            ball.x = bmp.curX + nx * minD;
+            ball.z = bmp.curZ + nz * minD;
+            ball.vx = nx * 16;
+            ball.vz = nz * 16;
+            spawnBurst(ball.x, 0.5, ball.z, 0xf43f5e, 10, 5);
+            SoundFX.bumper();
+          }
+        }
+
+        // Windmill Hub Collision
+        for (const wm of windmillsRuntime) {
+          const dx = ball.x - wm.x;
+          const dz = ball.z - wm.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const minD = 0.85 + r;
+          if (dist < minD) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            ball.x = wm.x + nx * minD;
+            ball.z = wm.z + nz * minD;
+            ball.vx = nx * 11;
+            ball.vz = nz * 11;
+            SoundFX.bumper();
+          }
+        }
+
+        // Water Hazard Check
+        for (const w of watersRuntime) {
+          const dx = (ball.x - w.x) / (w.rx * 0.92);
+          const dz = (ball.z - w.z) / (w.rz * 0.92);
+          if (dx * dx + dz * dz <= 1.0) {
+            spawnBurst(ball.x, 0.3, ball.z, 0x38bdf8, 24, 8);
+            SoundFX.splash();
+            resetBallToSafe(true);
+            return;
+          }
+        }
+
+        // Bonus Star Pickup
+        const rec = state.scores[state.courseIdx][state.holeIdx];
+        for (const st of starsRuntime) {
+          if (!st.collected) {
+            const d = Math.hypot(ball.x - st.x, ball.z - st.z);
+            if (d < 1.35) {
+              st.collected = true;
+              st.mesh.visible = false;
+              rec.collectedMask[st.idx] = true;
+              rec.stars = rec.collectedMask.filter(Boolean).length;
+              spawnBurst(st.x, 1.2, st.z, 0xfacc15, 16, 6);
+              SoundFX.star();
+              updateHUD();
+              showToast(`Bonus Star! (${rec.stars}/3)`, 'good');
+            }
+          }
+        }
+
+        // Cup Capture Check
+        const cupDist = Math.hypot(ball.x - cupPos.x, ball.z - cupPos.z);
+        const speed = Math.hypot(ball.vx, ball.vz);
+        if (cupDist < 1.05 && speed < 23) {
+          ball.moving = false;
+          ball.sinking = true;
+          ball.sinkTimer = 0;
+          SoundFX.cup();
+          return;
+        }
+
+        // Roll rotation
+        ballMesh.rotation.x -= ball.vz * dt * 2.2;
+        ballMesh.rotation.z += ball.vx * dt * 2.2;
+
+        // Stop threshold
+        if (speed < 0.28) {
+          ball.vx = 0;
+          ball.vz = 0;
+          ball.moving = false;
+          ball.safeX = ball.x;
+          ball.safeZ = ball.z;
+          // Auto-align aim toward cup when stopped
+          const dx = cupPos.x - ball.x;
+          const dz = cupPos.z - ball.z;
+          state.aim.angle = Math.atan2(-dx, -dz);
+        }
+      }
+
+      // Particles & Confetti
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vy -= 14 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          particlesGroup.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      for (let i = confetti.length - 1; i >= 0; i--) {
+        const c = confetti[i];
+        c.life -= dt;
+        c.vy -= 6.5 * dt;
+        c.mesh.position.x += c.vx * dt;
+        c.mesh.position.y += c.vy * dt;
+        c.mesh.position.z += c.vz * dt;
+        c.mesh.rotation.x += c.rotSpeed * dt;
+        c.mesh.rotation.y += c.rotSpeed * 0.7 * dt;
+        if (c.life <= 0) {
+          confettiGroup.remove(c.mesh);
+          confetti.splice(i, 1);
+        }
+      }
+
+      syncBallMesh();
+    }
+
+    function completeHole() {
+      state.holeCompleted = true;
+      const course = COURSES[state.courseIdx];
+      const hole = course.holes[state.holeIdx];
+      const rec = state.scores[state.courseIdx][state.holeIdx];
+      if (rec.strokes === null || state.strokes < rec.strokes) {
+        rec.strokes = state.strokes;
+      }
+
+      spawnConfetti(cupPos.x, 1.5, cupPos.z);
+
+      const diff = state.strokes - hole.par;
+      let label = 'Par!';
+      if (state.strokes === 1) label = 'Hole in One!';
+      else if (diff <= -2) label = 'Eagle!';
+      else if (diff === -1) label = 'Birdie!';
+      else if (diff === 1) label = 'Bogey';
+      else if (diff > 1) label = `+${diff} Over Par`;
+
+      const isLastHole = state.courseIdx === COURSES.length - 1 && state.holeIdx === course.holes.length - 1;
+      if (isLastHole) SoundFX.fanfare();
+
+      document.getElementById('hole-badge').textContent = isLastHole ? 'Course Complete!' : 'Hole Complete!';
+      document.getElementById('hole-title').textContent = isLastHole ? 'Wonder Champion!' : label;
+      document.getElementById('hole-stats').textContent =
+        `Strokes: ${state.strokes} · Par: ${hole.par} · Stars: ${rec.stars}/3`;
+      document.getElementById('btn-next-hole').textContent = isLastHole ? 'Play Again (Hole 1)' : 'Next Hole';
+
+      const modal = document.getElementById('hole-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 9. AIM PREVIEW & CAMERA
+    // =========================================================================
+    function updateAimVisuals() {
+      const show = !state.ball.moving && !state.ball.sinking && !state.holeCompleted;
+      aimGroup.visible = show;
+      if (!show) return;
+
+      const p = state.aim.active ? state.aim.power : state.power;
+      const dirX = -Math.sin(state.aim.angle);
+      const dirZ = -Math.cos(state.aim.angle);
+      const len = 3.5 + p * 9.5;
+
+      for (let i = 0; i < aimDots.length; i++) {
+        const t = (i + 1) / aimDots.length;
+        aimDots[i].position.set(
+          state.ball.x + dirX * len * t,
+          0.25,
+          state.ball.z + dirZ * len * t
+        );
+      }
+      aimArrow.position.set(state.ball.x + dirX * (len + 0.7), 0.28, state.ball.z + dirZ * (len + 0.7));
+      aimArrow.rotation.z = -state.aim.angle;
+    }
+
+    function updateCamera(dt) {
+      const ball = state.ball;
+      if (state.cameraMode === 'overview') {
+        const target = new THREE.Vector3((ball.x + cupPos.x) * 0.5, 0, (ball.z + cupPos.z) * 0.5);
+        const camPos = new THREE.Vector3(target.x, 38, target.z + 24);
+        camera.position.lerp(camPos, 6 * dt);
+        camera.lookAt(target);
+        return;
+      }
+
+      if (state.orbit.manualTimer > 0) {
+        state.orbit.manualTimer -= dt;
+      } else if (!state.orbit.dragging && !ball.moving) {
+        const desiredYaw = -state.aim.angle;
+        let diff = desiredYaw - state.orbit.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        state.orbit.yaw += diff * 1.8 * dt;
+      }
+
+      const dist = state.orbit.distance;
+      const pitch = state.orbit.pitch;
+      const yaw = state.orbit.yaw;
+
+      const target = new THREE.Vector3(ball.x, 0.8, ball.z);
+      const desiredPos = new THREE.Vector3(
+        target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+        target.y + Math.sin(pitch) * dist,
+        target.z + Math.cos(yaw) * Math.cos(pitch) * dist
+      );
+      camera.position.lerp(desiredPos, 7 * dt);
+      camera.lookAt(target);
+    }
+
+    // =========================================================================
+    // 10. TOUCH & POINTER CONTROLS (IPAD + DESKTOP)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.4);
+
+    function getGroundPoint(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const out = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(groundPlane, out)) return out;
+      return null;
+    }
+
+    function onPointerDown(e) {
+      if (state.ball.moving || state.ball.sinking || state.holeCompleted) return;
+      const pt = getGroundPoint(e.clientX, e.clientY);
+      const distToBall = pt ? Math.hypot(pt.x - state.ball.x, pt.z - state.ball.z) : 999;
+
+      if (distToBall < 3.4) {
+        state.aim.active = true;
+        state.aim.power = state.power;
+      } else {
+        state.orbit.dragging = true;
+        state.orbit.lastX = e.clientX;
+        state.orbit.lastY = e.clientY;
+        state.orbit.manualTimer = 2.0;
+      }
+    }
+
+    function onPointerMove(e) {
+      if (state.aim.active) {
+        const pt = getGroundPoint(e.clientX, e.clientY);
+        if (pt) {
+          const dx = state.ball.x - pt.x;
+          const dz = state.ball.z - pt.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.35) {
+            state.aim.angle = Math.atan2(-dx, -dz);
+            const p = Math.max(0.15, Math.min(1.0, dist / 11));
+            state.aim.power = p;
+            state.power = p;
+            const slider = document.getElementById('power-slider');
+            slider.value = String(Math.round(p * 100));
+            document.getElementById('power-label').textContent = `${Math.round(p * 100)}%`;
+          }
+        }
+        return;
+      }
+
+      if (state.orbit.dragging) {
+        const dx = e.clientX - state.orbit.lastX;
+        const dy = e.clientY - state.orbit.lastY;
+        state.orbit.lastX = e.clientX;
+        state.orbit.lastY = e.clientY;
+        state.orbit.yaw -= dx * 0.008;
+        state.orbit.pitch = Math.max(0.26, Math.min(1.22, state.orbit.pitch + dy * 0.006));
+        state.orbit.manualTimer = 2.2;
+      }
+    }
+
+    function onPointerUp() {
+      if (state.aim.active) {
+        const shotPower = state.aim.power;
+        state.aim.active = false;
+        if (shotPower > 0.16) {
+          puttBall(shotPower);
+        }
+      }
+      state.orbit.dragging = false;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    // Pinch zoom for iPad
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        state.orbit.pinchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: false });
+
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        if (state.orbit.pinchDist > 0) {
+          const delta = (state.orbit.pinchDist - dist) * 0.06;
+          state.orbit.distance = Math.max(12, Math.min(42, state.orbit.distance + delta));
+        }
+        state.orbit.pinchDist = dist;
+      }
+    }, { passive: false });
+
+    renderer.domElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      state.orbit.distance = Math.max(12, Math.min(42, state.orbit.distance + e.deltaY * 0.02));
+      state.orbit.manualTimer = 2.0;
+    }, { passive: false });
+
+    // Keyboard support
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        state.aim.angle += 0.08;
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        state.aim.angle -= 0.08;
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        puttBall(state.power);
+      } else if (e.key === 'r' || e.key === 'R') {
+        resetBallToSafe(false);
+      }
+    });
+
+    // =========================================================================
+    // 11. MODALS & HUD BUTTONS
+    // =========================================================================
+    function openCourseModal() {
+      const grid = document.getElementById('course-grid');
+      grid.innerHTML = '';
+      COURSES.forEach((c, ci) => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl bg-white/10 border border-white/15 p-3.5 flex flex-col gap-2';
+        const buttonsHtml = c.holes.map((h, hi) => {
+          const active = ci === state.courseIdx && hi === state.holeIdx;
+          return `<button data-c="${ci}" data-h="${hi}" class="hole-pick btn-pill flex-1 rounded-lg py-1.5 text-xs font-bold ${active ? 'bg-emerald-400 text-slate-950' : 'bg-white/15 hover:bg-white/25 text-white'}">H${hi + 1}</button>`;
+        }).join('');
+        card.innerHTML = `
+          <div class="font-display font-bold text-base">${c.name}</div>
+          <div class="text-xs text-slate-300">Par ${c.holes.reduce((s, h) => s + h.par, 0)} total</div>
+          <div class="flex gap-1.5 mt-1">${buttonsHtml}</div>
+        `;
+        grid.appendChild(card);
+      });
+      grid.querySelectorAll('.hole-pick').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ci = Number(btn.dataset.c);
+          const hi = Number(btn.dataset.h);
+          buildHole(ci, hi);
+          document.getElementById('course-modal').classList.add('hidden');
+          document.getElementById('course-modal').classList.remove('flex');
+        });
+      });
+      const m = document.getElementById('course-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function openScorecardModal() {
+      const body = document.getElementById('scorecard-body');
+      body.innerHTML = '';
+      let totalPar = 0, totalStrokes = 0, totalStars = 0;
+      state.scores.forEach((courseScores, ci) => {
+        courseScores.forEach((rec, hi) => {
+          totalPar += rec.par;
+          if (typeof rec.strokes === 'number') totalStrokes += rec.strokes;
+          totalStars += rec.stars;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="py-2 pr-2 font-medium">${rec.courseName}</td>
+            <td class="py-2 px-2">Hole ${rec.holeNum}</td>
+            <td class="py-2 px-2">${rec.par}</td>
+            <td class="py-2 px-2 font-bold">${rec.strokes ?? '-'}</td>
+            <td class="py-2 px-2 text-amber-300">${rec.stars}/3</td>
+            <td class="py-2 pl-2">
+              <button data-c="${ci}" data-h="${hi}" class="sc-go rounded-lg bg-sky-400/20 hover:bg-sky-400/35 text-sky-200 px-2.5 py-1 text-xs font-semibold">Play</button>
+            </td>
+          `;
+          body.appendChild(tr);
+        });
+      });
+      document.getElementById('scorecard-summary').textContent =
+        `Total Par: ${totalPar} · Strokes: ${totalStrokes} · Bonus Stars: ${totalStars}/27`;
+      body.querySelectorAll('.sc-go').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          buildHole(Number(btn.dataset.c), Number(btn.dataset.h));
+          document.getElementById('scorecard-modal').classList.add('hidden');
+          document.getElementById('scorecard-modal').classList.remove('flex');
+        });
+      });
+      const m = document.getElementById('scorecard-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    document.getElementById('btn-course-menu').addEventListener('click', openCourseModal);
+    document.getElementById('close-course-modal').addEventListener('click', () => {
+      const m = document.getElementById('course-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    });
+
+    document.getElementById('btn-scorecard').addEventListener('click', openScorecardModal);
+    document.getElementById('close-scorecard-modal').addEventListener('click', () => {
+      const m = document.getElementById('scorecard-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    });
+
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      state.cameraMode = state.cameraMode === 'follow' ? 'overview' : 'follow';
+      updateHUD();
+    });
+
+    document.getElementById('btn-penalty').addEventListener('click', () => {
+      state.penaltyEnabled = !state.penaltyEnabled;
+      updateHUD();
+      showToast(state.penaltyEnabled ? 'Water Penalty: ON (+1)' : 'Kid-Friendly No-Penalty Mode: ON', 'info');
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetBallToSafe(false);
+      showToast('Ball reset to safe spot', 'info');
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      SoundFX.setEnabled(!SoundFX.isEnabled());
+      updateHUD();
+    });
+
+    document.getElementById('power-slider').addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      state.power = val / 100;
+      document.getElementById('power-label').textContent = `${val}%`;
+    });
+
+    document.getElementById('btn-putt').addEventListener('click', () => {
+      puttBall(state.power);
+    });
+
+    document.getElementById('btn-replay-hole').addEventListener('click', () => {
+      buildHole(state.courseIdx, state.holeIdx);
+    });
+
+    document.getElementById('btn-next-hole').addEventListener('click', () => {
+      const course = COURSES[state.courseIdx];
+      if (state.holeIdx + 1 < course.holes.length) {
+        buildHole(state.courseIdx, state.holeIdx + 1);
+      } else if (state.courseIdx + 1 < COURSES.length) {
+        buildHole(state.courseIdx + 1, 0);
+      } else {
+        buildHole(0, 0);
+      }
+    });
+
+    // =========================================================================
+    // 12. RESIZE & MAIN LOOP
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updatePhysics(dt);
+      updateAimVisuals();
+      updateCamera(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', () => {
+      buildHole(0, 0);
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IQ Games for Kids — Game Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-top: #7dd3fc;
+      --bg-mid: #e0f2fe;
+      --bg-bottom: #fef9c3;
+      --ink: #0f172a;
+      --muted: #475569;
+      --card: #ffffff;
+      --shadow: 0 8px 0 rgba(15, 23, 42, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 45%, var(--bg-bottom) 100%);
+      padding: 28px 18px 56px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #fde047;
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      box-shadow: 0 4px 0 var(--ink);
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 5vw, 3.2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-shadow: 0 3px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .subtitle {
+      color: #1e293b;
+      font-size: 1.1rem;
+      margin-top: 8px;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin: 24px 0 32px;
+    }
+
+    .filter-btn {
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 10px 18px;
+      background: #fff;
+      color: var(--ink);
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--ink);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+    }
+
+    .filter-btn:hover {
+      background: #f8fafc;
+      transform: translateY(-2px);
+    }
+
+    .filter-btn.active {
+      background: #34d399;
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    .category-section {
+      margin-bottom: 34px;
+    }
+
+    .category-header {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .category-title {
+      font-size: 1.6rem;
+      font-weight: 700;
+    }
+
+    .category-desc {
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 18px;
+    }
+
+    .game-card {
+      background: var(--card);
+      border: 3px solid var(--ink);
+      border-radius: 22px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 6px 0 var(--ink);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .game-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 10px 0 var(--ink);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .game-emoji {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      border: 3px solid var(--ink);
+      background: #fef3c7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.85rem;
+    }
+
+    .cat-pill {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 2px solid var(--ink);
+      background: #e0f2fe;
+    }
+
+    .cat-racing .cat-pill { background: #fecaca; }
+    .cat-racing .game-emoji { background: #fee2e2; }
+    .cat-sports .cat-pill { background: #bbf7d0; }
+    .cat-sports .game-emoji { background: #dcfce7; }
+    .cat-exploration .cat-pill { background: #bae6fd; }
+    .cat-exploration .game-emoji { background: #e0f2fe; }
+    .cat-learning .cat-pill { background: #e9d5ff; }
+    .cat-learning .game-emoji { background: #f3e8ff; }
+
+    .game-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .game-desc {
+      font-size: 0.94rem;
+      color: var(--muted);
+      line-height: 1.4;
+      margin-bottom: 16px;
+    }
+
+    .play-btn {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--ink);
+      background: #38bdf8;
+      border: 3px solid var(--ink);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 4px 0 var(--ink);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .play-btn:hover {
+      background: #7dd3fc;
+      transform: translateY(-2px);
+    }
+
+    .play-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    .empty-state {
+      text-align: center;
+      background: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 6px 0 var(--ink);
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge" id="game-count-badge">🎮 Loading games...</div>
+      <h1>IQ Games for Kids</h1>
+      <p class="subtitle">Pick a category and jump right into fun 3D games!</p>
+    </header>
+
+    <nav class="filters" id="filters" aria-label="Game categories"></nav>
+    <main id="game-list"></main>
+
+    <footer>
+      Add any new <code>.html</code> game inside <code>games/&lt;category&gt;/</code> and refresh to see it here.
+    </footer>
+  </div>
+
+  <script>
+    let allCategories = [];
+    let activeCategory = 'all';
+
+    function renderFilters() {
+      const filtersEl = document.getElementById('filters');
+      filtersEl.innerHTML = '';
+
+      const allBtn = document.createElement('button');
+      allBtn.className = `filter-btn ${activeCategory === 'all' ? 'active' : ''}`;
+      allBtn.textContent = '✨ All Games';
+      allBtn.addEventListener('click', () => {
+        activeCategory = 'all';
+        render();
+      });
+      filtersEl.appendChild(allBtn);
+
+      for (const cat of allCategories) {
+        const btn = document.createElement('button');
+        btn.className = `filter-btn ${activeCategory === cat.id ? 'active' : ''}`;
+        btn.textContent = `${cat.emoji} ${cat.label} (${cat.games.length})`;
+        btn.addEventListener('click', () => {
+          activeCategory = cat.id;
+          render();
+        });
+        filtersEl.appendChild(btn);
+      }
+    }
+
+    function renderGames() {
+      const listEl = document.getElementById('game-list');
+      listEl.innerHTML = '';
+
+      const visibleCategories =
+        activeCategory === 'all'
+          ? allCategories
+          : allCategories.filter((cat) => cat.id === activeCategory);
+
+      if (visibleCategories.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">No games found in this category yet.</div>';
+        return;
+      }
+
+      for (const cat of visibleCategories) {
+        const section = document.createElement('section');
+        section.className = 'category-section';
+
+        const header = document.createElement('div');
+        header.className = 'category-header';
+        header.innerHTML = `
+          <h2 class="category-title">${cat.emoji} ${cat.label}</h2>
+          <p class="category-desc">${cat.description}</p>
+        `;
+
+        const grid = document.createElement('div');
+        grid.className = 'grid';
+
+        for (const game of cat.games) {
+          const card = document.createElement('article');
+          card.className = `game-card cat-${cat.id}`;
+          card.innerHTML = `
+            <div>
+              <div class="card-top">
+                <div class="game-emoji">${game.emoji}</div>
+                <span class="cat-pill">${cat.label}</span>
+              </div>
+              <h3 class="game-title">${game.title}</h3>
+              <p class="game-desc">${game.description}</p>
+            </div>
+            <a class="play-btn" href="${game.url}">Play Now →</a>
+          `;
+          grid.appendChild(card);
+        }
+
+        section.appendChild(header);
+        section.appendChild(grid);
+        listEl.appendChild(section);
+      }
+    }
+
+    function render() {
+      renderFilters();
+      renderGames();
+    }
+
+    async function init() {
+      try {
+        const res = await fetch('/api/games');
+        const data = await res.json();
+        allCategories = data.categories || [];
+        document.getElementById('game-count-badge').textContent =
+          `🎮 ${data.totalGames} Games • ${allCategories.length} Categories`;
+        render();
+      } catch (err) {
+        document.getElementById('game-count-badge').textContent = '⚠️ Could not load games';
+        document.getElementById('game-list').innerHTML =
+          '<div class="empty-state">Make sure the local server is running on port 3001.</div>';
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
