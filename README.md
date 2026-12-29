@@ -62,7 +62,7 @@ Chơi được khi không có mạng: thư viện 3D, font chữ và CSS đều 
 │   │   ├── css/             iq-ui.css (giao diện chung), toy-kit.css, bubble-motion.css (chuyển động), home.css
 │   │   ├── js/              iq-ui.js (lớp dùng chung), toy-kit.js, toy-quiz.js (bộ dựng game câu đố), home.js
 │   │   ├── vendor/          Three.js, GSAP, confetti, font Fredoka, CSS Tailwind đã build
-│   │   └── images/
+│   │   └── images/          Hình Pippi và các bé mèo trên banner
 │   └── games/<nhóm>/        Mỗi game là một file HTML độc lập
 ├── src/                     Server (Node.js thuần)
 │   ├── server.js            Điểm khởi động, phục vụ file và /api/games
@@ -72,6 +72,7 @@ Chơi được khi không có mạng: thư viện 3D, font chữ và CSS đều 
 │   ├── inject.js            Chèn nút HOME, favicon và giao diện chung vào từng game
 │   └── paths.js
 ├── styles/, tailwind.config.js   Nguồn để build CSS Tailwind
+├── art/                     Hình gốc cỡ lớn (favicon và banner được làm từ đây), không đưa lên web
 ├── docs/ux-roadmap.md       Các cải thiện UX/UI đã làm
 └── start_iq_games.vbs       Khởi động nhanh trên Windows
 ```

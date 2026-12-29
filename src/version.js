@@ -14,7 +14,7 @@ function versioned(url) {
 }
 
 function versionAssets(html) {
-  return html.replace(/\b(src|href)="(\/[^"?#]+\.(?:css|js|png|ico))"/g, (_, attribute, url) => `${attribute}="${versioned(url)}"`);
+  return html.replace(/\b(src|href)="(\/[^"?#]+\.(?:css|js|png|ico|webp))"/g, (_, attribute, url) => `${attribute}="${versioned(url)}"`);
 }
 
 module.exports = { versioned, versionAssets };
