@@ -1,22 +1,23 @@
-# Cải thiện UX/UI
+# UX/UI improvements
 
-Tất cả gợi ý ban đầu đã được làm.
+All the original suggestions are done.
 
-| Vấn đề | Đã làm |
+| Problem | What was done |
 | --- | --- |
-| Nút HOME che giao diện game | Nút tròn 52px hình ngôi nhà ở góc trái, ⚙️ ở góc phải, cùng chỗ trong mọi game |
-| Màn hình bắt đầu nhiều chữ | Hình của game, bàn tay minh hoạ và nút ▶ lớn. Phím chỉ hiện khi máy có chuột |
-| Football, Golf hiện quá nhiều số | Chỉ còn sao, lực sút và nút sút. Phần còn lại nằm trong ⚙️ |
-| Điện thoại dọc | Shapes có ngăn kéo, Golf không còn nút bị cắt, Snake thấy trọn sân, bánh và robot không bị bảng nút che |
-| Bốn phong cách khác nhau | Một giao diện chung: `public/assets/css/iq-ui.css` |
-| Không lưu tiến trình | Mọi game lưu số sao cao nhất, hiện trên bong bóng ở trang chủ |
-| Giảm chuyển động, phóng to | Bỏ khoá phóng to. Tắt pháo giấy và chuyển động khi máy yêu cầu |
-| Cần mạng để chơi | Mọi thư viện và font nằm trong `public/assets/vendor/` |
-| Ý tưởng thêm | Đọc tên game khi chạm giữ, xúc xắc 🎲, nhắc nghỉ mắt |
-| Ít trò tư duy | Thêm 13 game logic, lập trình và học tập, cùng dùng `toy-kit.js` |
+| The HOME button covered parts of the games | A round 52px house button in the left corner and ⚙️ in the right corner, in the same place in every game |
+| Too much text on start screens | The game's picture, a hand showing the move, and a large ▶ button. Keys only show on devices with a mouse |
+| Football and Golf showed too many numbers | Only stars, kick power and the kick button remain. The rest is in ⚙️ |
+| Phones held upright | Shapes has a drawer, Golf's buttons are no longer cut off, Snake shows the whole field, and panels no longer cover the cake and robot |
+| Four different styles | One shared look: `public/assets/css/iq-ui.css` |
+| Progress was not saved | Every game saves its best stars and shows them on its home page bubble |
+| Reduced motion and zoom | Zoom is no longer blocked. Confetti and motion turn off when the device asks |
+| Playing needed a network | All libraries and fonts are in `public/assets/vendor/` |
+| Extra ideas | Hold a bubble to hear its name, a dice 🎲, and an eye break reminder |
+| Few thinking games | 13 new logic, coding and learning games, all built on `toy-kit.js` |
+| The corner joystick steered the wrong way | Drag anywhere to steer: the first touch is the middle of an unseen stick |
 
-## Còn có thể làm
+## Still possible
 
-- 25 bong bóng không còn vừa một màn hình máy tính bảng, có thể thêm bộ lọc theo nhóm bằng hình.
-- Các màn hình kết thúc và chọn màn vẫn dùng chữ tiếng Anh.
-- Bảng nhiệm vụ của Bakery và Robots vẫn là danh sách chữ, có thể đổi sang hình.
+- 25 bubbles no longer fit on one tablet screen, so a picture filter by category could help.
+- End screens and level pickers still use written text.
+- The task lists in Bakery and Robots are still text and could become pictures.
