@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Wonder Bakery 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+      background: #fde68a;
+      color: #0f172a;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    .toy-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 3px solid #0f172a;
+      box-shadow: 0 6px 0 #0f172a;
+      border-radius: 22px;
+    }
+
+    .toy-btn {
+      border: 2.5px solid #0f172a;
+      box-shadow: 0 4px 0 #0f172a;
+      border-radius: 14px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      cursor: pointer;
+    }
+
+    .toy-btn:hover {
+      filter: brightness(1.04);
+      transform: translateY(-1px);
+    }
+
+    .toy-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #0f172a;
+    }
+
+    .choice-active {
+      outline: 3.5px solid #f59e0b;
+      outline-offset: 2px;
+      background: #fef3c7 !important;
+    }
+
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .step-dot {
+      transition: all 0.2s ease;
+    }
+
+    .step-dot.active {
+      background: #f59e0b;
+      transform: scale(1.12);
+    }
+
+    .step-dot.done {
+      background: #34d399;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top HUD (left & right corners leave top-center clear for HOME button) -->
+  <div id="hud-top" class="fixed top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none hidden">
+    <div class="flex flex-col gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <button id="btn-orders" class="toy-btn bg-amber-300 px-3 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+          <span>📋</span>
+          <span id="hud-order-name">Order 1/5</span>
+        </button>
+        <div class="toy-card px-3 py-1 text-xs sm:text-sm font-bold flex items-center gap-1.5" style="box-shadow: 0 4px 0 #0f172a; border-radius: 14px; border-width: 2.5px;">
+          <span>⭐</span>
+          <span id="hud-total-stars">0/15</span>
+        </div>
+      </div>
+
+      <!-- Compact Order Checklist -->
+      <div id="order-card" class="toy-card p-2.5 text-xs sm:text-sm w-48 sm:w-56" style="box-shadow: 0 4px 0 #0f172a; border-radius: 16px; border-width: 2.5px;">
+        <div class="font-bold text-slate-900 mb-1 flex items-center justify-between">
+          <span id="order-title">Sunny Birthday</span>
+          <span id="order-mode-badge" class="text-[10px] bg-amber-200 px-1.5 py-0.5 rounded-full border border-slate-900">ORDER</span>
+        </div>
+        <div id="order-checklist" class="flex flex-col gap-0.5 text-slate-700 font-semibold"></div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-spin" class="toy-btn bg-sky-200 px-3 py-1.5 text-xs sm:text-sm font-bold" title="Toggle Auto-Spin">
+        🔄 <span class="hidden sm:inline">Spin</span>
+      </button>
+      <button id="btn-sound" class="toy-btn bg-white px-3 py-1.5 text-sm font-bold" aria-label="Toggle Sound">
+        🔊
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+    <div id="toast" class="toy-card bg-amber-300 px-5 py-2 text-sm sm:text-base font-bold opacity-0 -translate-y-3 whitespace-nowrap" style="box-shadow: 0 4px 0 #0f172a;">
+      Yummy!
+    </div>
+  </div>
+
+  <!-- Bottom Baking Workbench Dock -->
+  <div id="workbench" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-24px)] max-w-2xl hidden">
+    <div class="toy-card p-3 sm:p-4">
+      <!-- Step Progress Pills -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <span data-step="0" class="step-dot active px-2.5 py-1 rounded-full border-2 border-slate-900 text-[11px] sm:text-xs font-bold bg-white">1. Sponge</span>
+          <span data-step="1" class="step-dot px-2.5 py-1 rounded-full border-2 border-slate-900 text-[11px] sm:text-xs font-bold bg-white">2. Bake</span>
+          <span data-step="2" class="step-dot px-2.5 py-1 rounded-full border-2 border-slate-900 text-[11px] sm:text-xs font-bold bg-white">3. Frost</span>
+          <span data-step="3" class="step-dot px-2.5 py-1 rounded-full border-2 border-slate-900 text-[11px] sm:text-xs font-bold bg-white">4. Top</span>
+        </div>
+        <button id="btn-next-step" class="toy-btn bg-emerald-400 px-3.5 py-1.5 text-xs sm:text-sm font-bold whitespace-nowrap">
+          Next →
+        </button>
+      </div>
+
+      <!-- Dynamic Step Controls -->
+      <div id="step-controls"></div>
+    </div>
+  </div>
+
+  <!-- Start Modal -->
+  <div id="start-overlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 pt-16 bg-slate-900/20">
+    <div class="toy-card w-full max-w-lg p-6 text-center max-h-[88vh] overflow-y-auto">
+      <div class="inline-block bg-pink-300 border-2 border-slate-900 rounded-full px-4 py-1 text-xs font-bold mb-2">
+        IQ GAMES • 3D CREATIVE BAKERY
+      </div>
+      <h1 class="text-4xl sm:text-5xl font-bold tracking-tight mb-2">
+        🎂 Wonder Bakery 3D
+      </h1>
+      <p class="text-slate-600 text-sm sm:text-base mb-5">
+        Mix sponge flavors, bake a fluffy rising cake, swirl creamy frosting, and decorate with 3D toppings!
+      </p>
+
+      <div class="grid grid-cols-4 gap-2 text-xs font-bold mb-5">
+        <div class="bg-amber-100 border-2 border-slate-900 rounded-2xl p-2">
+          <div class="text-xl">🍰</div>
+          <div>Sponge</div>
+        </div>
+        <div class="bg-orange-100 border-2 border-slate-900 rounded-2xl p-2">
+          <div class="text-xl">🔥</div>
+          <div>Bake</div>
+        </div>
+        <div class="bg-pink-100 border-2 border-slate-900 rounded-2xl p-2">
+          <div class="text-xl">🧁</div>
+          <div>Frost</div>
+        </div>
+        <div class="bg-emerald-100 border-2 border-slate-900 rounded-2xl p-2">
+          <div class="text-xl">🍓</div>
+          <div>Decorate</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3 mb-3">
+        <button id="btn-play-orders" class="toy-btn flex-1 bg-emerald-400 font-bold text-xl py-3">
+          🧁 Start Baking
+        </button>
+        <button id="btn-play-free" class="toy-btn flex-1 bg-pink-300 font-bold text-lg py-3">
+          🎨 Free Bake
+        </button>
+      </div>
+      <div class="text-xs text-slate-500">
+        Tip: Drag the background to rotate the turntable • Tap the cake top to place toppings!
+      </div>
+    </div>
+  </div>
+
+  <!-- Orders Select Modal -->
+  <div id="orders-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 pt-16 bg-slate-900/35">
+    <div class="toy-card w-full max-w-xl p-5 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-2xl font-bold">📋 Bakery Orders</h2>
+          <p class="text-slate-600 text-sm">Pick an order or switch to Free Bake anytime!</p>
+        </div>
+        <button id="btn-close-orders" class="toy-btn bg-rose-300 px-3 py-1.5 font-bold text-sm">✕</button>
+      </div>
+      <div id="orders-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3"></div>
+      <button id="btn-switch-free" class="toy-btn w-full bg-pink-300 py-2.5 font-bold text-sm">
+        🎨 Open Free Bake Mode
+      </button>
+    </div>
+  </div>
+
+  <!-- Serve / Victory Modal -->
+  <div id="result-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 pt-16 bg-slate-900/35">
+    <div class="toy-card w-full max-w-md p-6 text-center">
+      <div id="result-stars" class="text-5xl mb-2 tracking-widest">⭐⭐⭐</div>
+      <h2 id="result-title" class="text-3xl font-bold mb-1">Delicious!</h2>
+      <p id="result-desc" class="text-slate-600 text-sm sm:text-base mb-4">The customer loves your cake!</p>
+      <div id="result-breakdown" class="bg-slate-100 border-2 border-slate-900 rounded-2xl p-3 text-sm font-semibold mb-5 text-left flex flex-col gap-1"></div>
+      <div class="flex gap-3">
+        <button id="btn-result-retry" class="toy-btn flex-1 bg-sky-300 py-3 font-bold text-lg">🔄 Bake Again</button>
+        <button id="btn-result-next" class="toy-btn flex-1 bg-emerald-400 py-3 font-bold text-lg">➡️ Next Order</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. WEB AUDIO API (Cozy bakery sound effects)
+    // =========================================================================
+    const SFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ac() {
+        if (!ctx) {
+          const C = window.AudioContext || window.webkitAudioContext;
+          if (C) ctx = new C();
+        }
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function tone(f1, f2, dur, type = 'sine', vol = 0.14, delay = 0) {
+        if (!enabled) return;
+        const c = ac();
+        if (!c) return;
+        const t = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, f2), t + dur);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(vol, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      }
+
+      return {
+        toggle: () => { enabled = !enabled; if (enabled) tone(523, 659, 0.12, 'triangle'); return enabled; },
+        click: () => tone(420, 560, 0.07, 'triangle', 0.1),
+        plop: () => tone(280, 480, 0.09, 'sine', 0.14),
+        frost: () => tone(360, 620, 0.18, 'sine', 0.12),
+        bakeTick: () => tone(260, 290, 0.06, 'triangle', 0.06),
+        ding: () => {
+          tone(880, 880, 0.35, 'sine', 0.16);
+          tone(1320, 1320, 0.45, 'triangle', 0.12, 0.05);
+        },
+        sprinkle: () => {
+          [660, 820, 980, 1180].forEach((f, i) => tone(f, f * 1.05, 0.08, 'sine', 0.08, i * 0.04));
+        },
+        serve: () => {
+          [523, 659, 784, 1047].forEach((f, i) => tone(f, f, i === 3 ? 0.4 : 0.13, 'triangle', 0.15, i * 0.09));
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. BAKERY DATA & ORDERS
+    // =========================================================================
+    const FLAVORS = {
+      vanilla:    { label: 'Vanilla',    emoji: '🍦', color: 0xfde68a, rawColor: 0xfef9c3 },
+      chocolate:  { label: 'Chocolate',  emoji: '🍫', color: 0x7c3f1d, rawColor: 0x9a5b32 },
+      strawberry: { label: 'Strawberry', emoji: '🍓', color: 0xfda4af, rawColor: 0xfecdd3 },
+      matcha:     { label: 'Matcha',     emoji: '🍵', color: 0x86efac, rawColor: 0xbbf7d0 },
+      lemon:      { label: 'Lemon',      emoji: '🍋', color: 0xfef08a, rawColor: 0xfef9c3 }
+    };
+
+    const FROSTINGS = {
+      none:      { label: 'Plain',     emoji: '⬜', color: null },
+      cream:     { label: 'Cream',     emoji: '🤍', color: 0xfffbeb },
+      pink:      { label: 'Berry',     emoji: '🩷', color: 0xf472b6 },
+      choco:     { label: 'Ganache',   emoji: '🤎', color: 0x5c2d16 },
+      mint:      { label: 'Mint',      emoji: '💚', color: 0x34d399 },
+      lavender:  { label: 'Lavender',  emoji: '💜', color: 0xc084fc },
+      mango:     { label: 'Mango',     emoji: '🧡', color: 0xfb923c }
+    };
+
+    const TOPPINGS = {
+      strawberry: { label: 'Strawberry', emoji: '🍓' },
+      cherry:     { label: 'Cherry',     emoji: '🍒' },
+      candle:     { label: 'Candle',     emoji: '🕯️' },
+      macaron:    { label: 'Macaron',    emoji: '🍪' },
+      sprinkles:  { label: 'Sprinkles',  emoji: '✨' }
+    };
+
+    const ORDERS = [
+      {
+        id: 1, name: 'Sunny Birthday', emoji: '🎂',
+        flavor: 'vanilla', tiers: 1, frosting: 'cream',
+        reqToppings: ['strawberry', 'candle'], minSprinkles: false
+      },
+      {
+        id: 2, name: 'Berry Delight', emoji: '🍓',
+        flavor: 'strawberry', tiers: 2, frosting: 'pink',
+        reqToppings: ['strawberry', 'cherry'], minSprinkles: true
+      },
+      {
+        id: 3, name: 'Choco Royal', emoji: '👑',
+        flavor: 'chocolate', tiers: 2, frosting: 'choco',
+        reqToppings: ['cherry', 'macaron'], minSprinkles: false
+      },
+      {
+        id: 4, name: 'Matcha Dream', emoji: '🍵',
+        flavor: 'matcha', tiers: 2, frosting: 'mint',
+        reqToppings: ['macaron', 'strawberry'], minSprinkles: true
+      },
+      {
+        id: 5, name: 'Rainbow Party', emoji: '🎉',
+        flavor: 'lemon', tiers: 3, frosting: 'lavender',
+        reqToppings: ['candle', 'strawberry', 'cherry'], minSprinkles: true
+      }
+    ];
+
+    const STORAGE_KEY = 'wonder_bakery_3d_stars_v1';
+    function loadStars() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch (_) { return {}; }
+    }
+    function saveStars() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedStars)); } catch (_) {}
+    }
+    let savedStars = loadStars();
+
+    // =========================================================================
+    // 3. THREE.JS SCENE (Warm cozy bakery studio lighting)
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xfff1f2);
+    scene.fog = new THREE.Fog(0xfff1f2, 16, 42);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 4.4, 7.2);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xfde68a, 0.95);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+    keyLight.position.set(6, 10, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.camera.left = -6;
+    keyLight.shadow.camera.right = 6;
+    keyLight.shadow.camera.top = 6;
+    keyLight.shadow.camera.bottom = -6;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(0xfbcfe8, 0.6, 20);
+    rimLight.position.set(-5, 4, -4);
+    scene.add(rimLight);
+
+    const ovenGlow = new THREE.PointLight(0xf97316, 0, 10);
+    ovenGlow.position.set(0, 1.8, 2.2);
+    scene.add(ovenGlow);
+
+    // Bakery Table & Backdrop
+    const tableMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 });
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 0.5, 48), tableMat);
+    table.position.y = -0.25;
+    table.receiveShadow = true;
+    scene.add(table);
+
+    // Cute pastel tablecloth runner stripes using CanvasTexture
+    const wallCanvas = document.createElement('canvas');
+    wallCanvas.width = 128; wallCanvas.height = 128;
+    const wctx = wallCanvas.getContext('2d');
+    wctx.fillStyle = '#ffe4e6';
+    wctx.fillRect(0, 0, 128, 128);
+    wctx.fillStyle = '#fecdd3';
+    wctx.fillRect(0, 0, 64, 128);
+    const wallTex = new THREE.CanvasTexture(wallCanvas);
+    wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+    wallTex.repeat.set(12, 3);
+    const backWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(14, 14, 10, 48, 1, true),
+      new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.BackSide })
+    );
+    backWall.position.y = 4;
+    scene.add(backWall);
+
+    // Turntable Stand Group
+    const turntable = new THREE.Group();
+    scene.add(turntable);
+
+    const standBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 1.15, 0.35, 32),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.08 })
+    );
+    standBase.position.y = 0.175;
+    standBase.castShadow = true; standBase.receiveShadow = true;
+    turntable.add(standBase);
+
+    const standPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.45, 0.48, 24),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3, metalness: 0.15 })
+    );
+    standPillar.position.y = 0.56;
+    standPillar.castShadow = true;
+    turntable.add(standPillar);
+
+    const plate = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.15, 2.0, 0.14, 48),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.05 })
+    );
+    plate.position.y = 0.82;
+    plate.castShadow = true; plate.receiveShadow = true;
+    turntable.add(plate);
+
+    const cakeRoot = new THREE.Group();
+    cakeRoot.position.y = 0.89;
+    turntable.add(cakeRoot);
+
+    const toppingGroup = new THREE.Group();
+    cakeRoot.add(toppingGroup);
+
+    const steamGroup = new THREE.Group();
+    scene.add(steamGroup);
+
+    // =========================================================================
+    // 4. CAKE STATE
+    // =========================================================================
+    let gameActive = false;
+    let isFreeMode = false;
+    let currentOrderIndex = 0;
+    let currentStep = 0; // 0: Sponge, 1: Bake, 2: Frost, 3: Toppings
+    let autoSpin = true;
+
+    let cakeState = {
+      flavor: 'vanilla',
+      tiers: 1,
+      bakeProgress: 0, // 0..100
+      frosting: 'none',
+      toppings: [], // array of { type, mesh }
+      sprinkled: false
+    };
+
+    let selectedTopping = 'strawberry';
+    let isBakingHold = false;
+    let orbitYaw = 0;
+    let orbitPitch = 0.56;
+    let isDragging = false;
+    let dragStartX = 0, dragStartY = 0;
+    let dragMoved = false;
+    let topSurfaceMesh = null;
+    let candleFlames = [];
+    let steamPuffs = [];
+    let toastTimer = null;
+
+    function showToast(msg, bg = 'bg-amber-300') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `toy-card ${bg} px-5 py-2 text-sm sm:text-base font-bold opacity-100 translate-y-0 whitespace-nowrap`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-3');
+      }, 1700);
+    }
+
+    // =========================================================================
+    // 5. 3D CAKE & TOPPING BUILDERS
+    // =========================================================================
+    function getTierDimensions(tierCount) {
+      if (tierCount === 1) return [{ r: 1.5, h: 1.0 }];
+      if (tierCount === 2) return [{ r: 1.55, h: 0.9 }, { r: 1.08, h: 0.78 }];
+      return [{ r: 1.62, h: 0.85 }, { r: 1.2, h: 0.72 }, { r: 0.82, h: 0.62 }];
+    }
+
+    function getCakeTopInfo() {
+      const dims = getTierDimensions(cakeState.tiers);
+      const bakeScale = 0.65 + Math.min(1, cakeState.bakeProgress / 100) * 0.42;
+      let y = 0;
+      dims.forEach((d) => { y += d.h * bakeScale; });
+      const topR = dims[dims.length - 1].r;
+      return { y: y + (cakeState.frosting !== 'none' ? 0.08 : 0), r: topR };
+    }
+
+    function rebuildCakeMesh() {
+      // Remove existing tier/frosting meshes while preserving toppingGroup
+      const toRemove = cakeRoot.children.filter((c) => c !== toppingGroup);
+      toRemove.forEach((c) => cakeRoot.remove(c));
+      topSurfaceMesh = null;
+
+      const dims = getTierDimensions(cakeState.tiers);
+      const fl = FLAVORS[cakeState.flavor];
+      const fr = FROSTINGS[cakeState.frosting];
+      const bakeFactor = Math.min(1, cakeState.bakeProgress / 100);
+      const riseScale = 0.65 + bakeFactor * 0.42;
+
+      const baseColor = new THREE.Color(fl.rawColor).lerp(new THREE.Color(fl.color), bakeFactor);
+      const spongeMat = new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.78 });
+
+      let curY = 0;
+      dims.forEach((d, idx) => {
+        const h = d.h * riseScale;
+        const sponge = new THREE.Mesh(new THREE.CylinderGeometry(d.r, d.r * 1.02, h, 40), spongeMat);
+        sponge.position.y = curY + h / 2;
+        sponge.castShadow = true;
+        sponge.receiveShadow = true;
+        cakeRoot.add(sponge);
+
+        // Cream filling ring between tiers
+        if (idx > 0) {
+          const fill = new THREE.Mesh(
+            new THREE.CylinderGeometry(d.r + 0.04, d.r + 0.04, 0.09, 32),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
+          );
+          fill.position.y = curY;
+          cakeRoot.add(fill);
+        }
+
+        // Frosting coat & cute drips
+        if (fr.color !== null) {
+          const frostMat = new THREE.MeshStandardMaterial({ color: fr.color, roughness: 0.32, metalness: 0.04 });
+          const coat = new THREE.Mesh(new THREE.CylinderGeometry(d.r + 0.06, d.r + 0.06, h + 0.06, 40), frostMat);
+          coat.position.y = curY + h / 2 + 0.03;
+          coat.castShadow = true; coat.receiveShadow = true;
+          cakeRoot.add(coat);
+
+          // Glossy top rim
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(d.r + 0.03, 0.09, 10, 36), frostMat);
+          rim.rotation.x = Math.PI / 2;
+          rim.position.y = curY + h + 0.05;
+          cakeRoot.add(rim);
+
+          // Cute frosting drips around the tier
+          const dripCount = 12 + idx * -2;
+          for (let i = 0; i < dripCount; i++) {
+            const ang = (i / dripCount) * Math.PI * 2;
+            const dripLen = 0.22 + (i % 3) * 0.12;
+            const drip = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.08, 0.06, dripLen, 10),
+              frostMat
+            );
+            const dx = Math.cos(ang) * (d.r + 0.055);
+            const dz = Math.sin(ang) * (d.r + 0.055);
+            drip.position.set(dx, curY + h - dripLen * 0.45, dz);
+            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), frostMat);
+            tip.position.set(dx, curY + h - dripLen * 0.92, dz);
+            cakeRoot.add(drip, tip);
+          }
+
+          if (idx === dims.length - 1) topSurfaceMesh = coat;
+        } else {
+          if (idx === dims.length - 1) topSurfaceMesh = sponge;
+        }
+
+        curY += h;
+      });
+
+      // Invisible flat raycast target right on the cake top for easy topping placement
+      const topR = dims[dims.length - 1].r;
+      const hitDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(topR + 0.05, topR + 0.05, 0.08, 32),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitDisc.position.y = curY + (fr.color !== null ? 0.07 : 0.02);
+      cakeRoot.add(hitDisc);
+      topSurfaceMesh = hitDisc;
+
+      // Keep toppings sitting neatly on top surface
+      toppingGroup.position.y = curY + (fr.color !== null ? 0.08 : 0.02);
+    }
+
+    function createToppingMesh(type) {
+      const g = new THREE.Group();
+      if (type === 'strawberry') {
+        const berry = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.34, 12),
+          new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3 })
+        );
+        berry.rotation.x = Math.PI;
+        berry.position.y = 0.17;
+        berry.castShadow = true;
+        const leaf = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.08, 0.06, 7),
+          new THREE.MeshStandardMaterial({ color: 0x16a34a })
+        );
+        leaf.position.y = 0.32;
+        g.add(berry, leaf);
+      } else if (type === 'cherry') {
+        const cherry = new THREE.Mesh(
+          new THREE.SphereGeometry(0.15, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.18, metalness: 0.1 })
+        );
+        cherry.position.y = 0.14;
+        cherry.castShadow = true;
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.015, 0.015, 0.28, 6),
+          new THREE.MeshStandardMaterial({ color: 0x451a03 })
+        );
+        stem.position.set(0.05, 0.34, 0);
+        stem.rotation.z = -0.3;
+        g.add(cherry, stem);
+      } else if (type === 'candle') {
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, 0.56, 10),
+          new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.35 })
+        );
+        body.position.y = 0.28;
+        body.castShadow = true;
+        const flame = new THREE.Mesh(
+          new THREE.SphereGeometry(0.075, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xfde047 })
+        );
+        flame.scale.set(0.8, 1.4, 0.8);
+        flame.position.y = 0.65;
+        candleFlames.push(flame);
+        g.add(body, flame);
+      } else if (type === 'macaron') {
+        const colors = [0xf472b6, 0x38bdf8, 0xa78bfa, 0xfacc15];
+        const col = colors[Math.floor(Math.random() * colors.length)];
+        const shellMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 });
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.09, 16), shellMat);
+        top.position.y = 0.17;
+        const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        mid.position.y = 0.11;
+        const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.08, 16), shellMat);
+        bot.position.y = 0.05;
+        top.castShadow = true; bot.castShadow = true;
+        g.add(bot, mid, top);
+      }
+      return g;
+    }
+
+    function placeToppingAt(type, lx, lz) {
+      if (type === 'sprinkles') {
+        addSprinklesBurst();
+        return;
+      }
+      const mesh = createToppingMesh(type);
+      mesh.position.set(lx, 0, lz);
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      toppingGroup.add(mesh);
+      cakeState.toppings.push({ type, mesh });
+      SFX.plop();
+      updateOrderChecklist();
+    }
+
+    function addAutoRing(type) {
+      if (type === 'sprinkles') {
+        addSprinklesBurst();
+        return;
+      }
+      const { r } = getCakeTopInfo();
+      const ringR = Math.max(0.32, r * 0.62);
+      const count = type === 'candle' ? 3 : 6;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2;
+        placeToppingAt(type, Math.cos(ang) * ringR, Math.sin(ang) * ringR);
+      }
+      showToast(`Added ${TOPPINGS[type].label} ring!`, 'bg-emerald-300');
+    }
+
+    function addSprinklesBurst() {
+      const { r } = getCakeTopInfo();
+      const colors = [0xef4444, 0xfacc15, 0x22c55e, 0x38bdf8, 0xa855f7, 0xf472b6];
+      const geo = new THREE.BoxGeometry(0.05, 0.03, 0.13);
+      for (let i = 0; i < 36; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = Math.random() * (r - 0.14);
+        const s = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }));
+        s.position.set(Math.cos(ang) * dist, 0.02, Math.sin(ang) * dist);
+        s.rotation.y = Math.random() * Math.PI;
+        toppingGroup.add(s);
+      }
+      cakeState.sprinkled = true;
+      SFX.sprinkle();
+      showToast('✨ Rainbow sprinkles!', 'bg-pink-300');
+      updateOrderChecklist();
+    }
+
+    function clearToppings() {
+      toppingGroup.clear();
+      cakeState.toppings = [];
+      cakeState.sprinkled = false;
+      candleFlames = [];
+      SFX.click();
+      updateOrderChecklist();
+    }
+
+    function spawnSteamPuff() {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14 + Math.random() * 0.1, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 })
+      );
+      const { y } = getCakeTopInfo();
+      puff.position.set((Math.random() - 0.5) * 1.4, 0.9 + y, (Math.random() - 0.5) * 1.4);
+      steamGroup.add(puff);
+      steamPuffs.push({ mesh: puff, life: 1.0, vy: 1.0 + Math.random() * 0.5 });
+    }
+
+    // =========================================================================
+    // 6. ORDER CHECKLIST, UI STEPS & SCORING
+    // =========================================================================
+    function getTotalStars() {
+      return Object.values(savedStars).reduce((a, b) => a + b, 0);
+    }
+
+    function updateOrderChecklist() {
+      document.getElementById('hud-total-stars').textContent = `${getTotalStars()}/${ORDERS.length * 3}`;
+      const orderCard = document.getElementById('order-card');
+      const list = document.getElementById('order-checklist');
+
+      if (isFreeMode) {
+        document.getElementById('hud-order-name').textContent = 'Free Bake';
+        document.getElementById('order-title').textContent = 'Your Creation!';
+        document.getElementById('order-mode-badge').textContent = 'FREE';
+        list.innerHTML = '<div>Create any cake you dream of!</div>';
+        return;
+      }
+
+      const ord = ORDERS[currentOrderIndex];
+      document.getElementById('hud-order-name').textContent = `Order ${ord.id}/${ORDERS.length}`;
+      document.getElementById('order-title').textContent = `${ord.emoji} ${ord.name}`;
+      document.getElementById('order-mode-badge').textContent = 'ORDER';
+      orderCard.classList.remove('hidden');
+
+      const hasFlavor = cakeState.flavor === ord.flavor;
+      const hasTiers = cakeState.tiers === ord.tiers;
+      const isBaked = cakeState.bakeProgress >= 75;
+      const hasFrosting = cakeState.frosting === ord.frosting;
+      const hasToppings = ord.reqToppings.every((t) => cakeState.toppings.some((x) => x.type === t));
+      const hasSprinkles = !ord.minSprinkles || cakeState.sprinkled;
+
+      const row = (ok, label) => `<div class="${ok ? 'text-emerald-700' : 'text-slate-600'}">${ok ? '✅' : '⬜'} ${label}</div>`;
+      list.innerHTML = [
+        row(hasFlavor && hasTiers, `${ord.tiers}-Tier ${FLAVORS[ord.flavor].label}`),
+        row(isBaked, 'Baked golden (75%+)'),
+        row(hasFrosting, `${FROSTINGS[ord.frosting].label} frosting`),
+        row(hasToppings, ord.reqToppings.map((t) => TOPPINGS[t].emoji).join(' ') + ' Toppings'),
+        ord.minSprinkles ? row(hasSprinkles, '✨ Rainbow sprinkles') : ''
+      ].join('');
+    }
+
+    function renderStepControls() {
+      document.querySelectorAll('.step-dot').forEach((el) => {
+        const s = Number(el.dataset.step);
+        el.classList.toggle('active', s === currentStep);
+        el.classList.toggle('done', s < currentStep);
+      });
+
+      const nextBtn = document.getElementById('btn-next-step');
+      nextBtn.textContent = currentStep === 3 ? '🍽️ Serve!' : 'Next →';
+      nextBtn.className = `toy-btn px-3.5 py-1.5 text-xs sm:text-sm font-bold whitespace-nowrap ${
+        currentStep === 3 ? 'bg-pink-400' : 'bg-emerald-400'
+      }`;
+
+      const box = document.getElementById('step-controls');
+      if (currentStep === 0) {
+        box.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex flex-wrap gap-1.5">
+              ${Object.entries(FLAVORS).map(([k, f]) => `
+                <button data-flavor="${k}" class="flavor-btn toy-btn bg-white px-2.5 py-1.5 text-xs sm:text-sm font-bold ${cakeState.flavor === k ? 'choice-active' : ''}">
+                  ${f.emoji} ${f.label}
+                </button>
+              `).join('')}
+            </div>
+            <div class="flex gap-1.5">
+              ${[1, 2, 3].map((t) => `
+                <button data-tier="${t}" class="tier-btn toy-btn bg-sky-100 px-2.5 py-1.5 text-xs sm:text-sm font-bold ${cakeState.tiers === t ? 'choice-active' : ''}">
+                  ${t} Tier${t > 1 ? 's' : ''}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        box.querySelectorAll('.flavor-btn').forEach((b) => b.addEventListener('click', () => {
+          cakeState.flavor = b.dataset.flavor;
+          SFX.click();
+          rebuildCakeMesh();
+          updateOrderChecklist();
+          renderStepControls();
+        }));
+        box.querySelectorAll('.tier-btn').forEach((b) => b.addEventListener('click', () => {
+          cakeState.tiers = Number(b.dataset.tier);
+          SFX.plop();
+          rebuildCakeMesh();
+          updateOrderChecklist();
+          renderStepControls();
+        }));
+      } else if (currentStep === 1) {
+        const pct = Math.round(cakeState.bakeProgress);
+        const status = pct < 35 ? 'Raw Batter' : pct < 75 ? 'Rising nicely...' : 'Perfect Golden! ✨';
+        box.innerHTML = `
+          <div class="flex flex-col sm:flex-row items-center gap-3">
+            <button id="btn-bake-hold" class="toy-btn bg-orange-400 px-5 py-3 font-bold text-base w-full sm:w-auto">
+              🔥 HOLD TO BAKE
+            </button>
+            <div class="flex-1 w-full">
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <span id="bake-status">${status}</span>
+                <span id="bake-pct">${pct}%</span>
+              </div>
+              <div class="w-full h-5 bg-slate-200 rounded-full border-2 border-slate-900 overflow-hidden">
+                <div id="bake-bar" class="h-full bg-gradient-to-r from-amber-300 via-orange-400 to-emerald-400 transition-all duration-75" style="width:${pct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+        const holdBtn = document.getElementById('btn-bake-hold');
+        const startHold = (e) => { e.preventDefault(); isBakingHold = true; };
+        const endHold = () => { isBakingHold = false; };
+        holdBtn.addEventListener('pointerdown', startHold);
+        window.addEventListener('pointerup', endHold, { once: false });
+        holdBtn.addEventListener('pointerleave', endHold);
+        holdBtn.addEventListener('pointercancel', endHold);
+      } else if (currentStep === 2) {
+        box.innerHTML = `
+          <div class="flex flex-wrap gap-1.5">
+            ${Object.entries(FROSTINGS).map(([k, f]) => `
+              <button data-frost="${k}" class="frost-btn toy-btn bg-white px-2.5 py-1.5 text-xs sm:text-sm font-bold flex items-center gap-1 ${cakeState.frosting === k ? 'choice-active' : ''}">
+                <span>${f.emoji}</span>
+                <span>${f.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        `;
+        box.querySelectorAll('.frost-btn').forEach((b) => b.addEventListener('click', () => {
+          cakeState.frosting = b.dataset.frost;
+          SFX.frost();
+          rebuildCakeMesh();
+          updateOrderChecklist();
+          renderStepControls();
+        }));
+      } else {
+        box.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">
+              ${Object.entries(TOPPINGS).map(([k, t]) => `
+                <button data-top="${k}" class="top-btn toy-btn bg-white px-2.5 py-1.5 text-xs sm:text-sm font-bold ${selectedTopping === k ? 'choice-active' : ''}">
+                  ${t.emoji} ${t.label}
+                </button>
+              `).join('')}
+            </div>
+            <div class="flex gap-1.5">
+              <button id="btn-auto-ring" class="toy-btn bg-amber-300 px-3 py-1.5 text-xs font-bold">✨ Auto Ring</button>
+              <button id="btn-clear-tops" class="toy-btn bg-rose-200 px-3 py-1.5 text-xs font-bold">🗑️ Clear</button>
+            </div>
+          </div>
+        `;
+        box.querySelectorAll('.top-btn').forEach((b) => b.addEventListener('click', () => {
+          selectedTopping = b.dataset.top;
+          if (selectedTopping === 'sprinkles') addSprinklesBurst();
+          else SFX.click();
+          renderStepControls();
+        }));
+        document.getElementById('btn-auto-ring').addEventListener('click', () => addAutoRing(selectedTopping));
+        document.getElementById('btn-clear-tops').addEventListener('click', clearToppings);
+      }
+    }
+
+    function serveCake() {
+      SFX.serve();
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
+      }
+
+      if (isFreeMode) {
+        document.getElementById('result-stars').textContent = '🌟🌟🌟';
+        document.getElementById('result-title').textContent = 'Masterpiece!';
+        document.getElementById('result-desc').textContent = 'Your custom cake looks super tasty!';
+        document.getElementById('result-breakdown').innerHTML = `
+          <div>🍰 Sponge: ${cakeState.tiers}-Tier ${FLAVORS[cakeState.flavor].label}</div>
+          <div>🧁 Frosting: ${FROSTINGS[cakeState.frosting].label}</div>
+          <div>✨ Toppings placed: ${cakeState.toppings.length}${cakeState.sprinkled ? ' + Sprinkles' : ''}</div>
+        `;
+        document.getElementById('btn-result-next').textContent = '📋 Orders';
+      } else {
+        const ord = ORDERS[currentOrderIndex];
+        const checks = [
+          { ok: cakeState.flavor === ord.flavor && cakeState.tiers === ord.tiers, label: `${ord.tiers}-Tier ${FLAVORS[ord.flavor].label}` },
+          { ok: cakeState.bakeProgress >= 75, label: 'Baked to golden perfection' },
+          { ok: cakeState.frosting === ord.frosting, label: `${FROSTINGS[ord.frosting].label} frosting` },
+          { ok: ord.reqToppings.every((t) => cakeState.toppings.some((x) => x.type === t)), label: 'Required toppings' },
+          { ok: !ord.minSprinkles || cakeState.sprinkled, label: 'Rainbow sprinkles' }
+        ];
+        const passed = checks.filter((c) => c.ok).length;
+        const stars = passed === 5 ? 3 : passed >= 3 ? 2 : 1;
+        savedStars[ord.id] = Math.max(savedStars[ord.id] || 0, stars);
+        saveStars();
+
+        document.getElementById('result-stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+        document.getElementById('result-title').textContent = stars === 3 ? 'Perfect Order!' : stars === 2 ? 'Yummy Job!' : 'Good Try!';
+        document.getElementById('result-desc').textContent = `${ord.emoji} ${ord.name} served!`;
+        document.getElementById('result-breakdown').innerHTML = checks
+          .map((c) => `<div>${c.ok ? '✅' : '❌'} ${c.label}</div>`).join('');
+        document.getElementById('btn-result-next').textContent =
+          currentOrderIndex < ORDERS.length - 1 ? '➡️ Next Order' : '📋 All Orders';
+        updateOrderChecklist();
+      }
+
+      const ov = document.getElementById('result-overlay');
+      ov.classList.remove('hidden');
+      ov.classList.add('flex');
+    }
+
+    function startOrder(idx, free = false) {
+      isFreeMode = free;
+      currentOrderIndex = Math.max(0, Math.min(ORDERS.length - 1, idx));
+      currentStep = 0;
+      cakeState = {
+        flavor: 'vanilla',
+        tiers: 1,
+        bakeProgress: 0,
+        frosting: 'none',
+        toppings: [],
+        sprinkled: false
+      };
+      clearToppings();
+      rebuildCakeMesh();
+      updateOrderChecklist();
+      renderStepControls();
+
+      document.getElementById('start-overlay').classList.add('hidden');
+      document.getElementById('orders-overlay').classList.add('hidden');
+      document.getElementById('orders-overlay').classList.remove('flex');
+      document.getElementById('result-overlay').classList.add('hidden');
+      document.getElementById('result-overlay').classList.remove('flex');
+      document.getElementById('hud-top').classList.remove('hidden');
+      document.getElementById('workbench').classList.remove('hidden');
+      gameActive = true;
+    }
+
+    function renderOrdersModal() {
+      const grid = document.getElementById('orders-grid');
+      grid.innerHTML = '';
+      ORDERS.forEach((ord, idx) => {
+        const s = savedStars[ord.id] || 0;
+        const btn = document.createElement('button');
+        btn.className = 'toy-btn bg-white p-3 text-left flex flex-col gap-1';
+        btn.innerHTML = `
+          <div class="flex justify-between w-full">
+            <span class="text-xl">${ord.emoji}</span>
+            <span class="text-sm">${'⭐'.repeat(s)}${'☆'.repeat(3 - s)}</span>
+          </div>
+          <div class="font-bold">${ord.id}. ${ord.name}</div>
+          <div class="text-xs text-slate-500">${ord.tiers}T ${FLAVORS[ord.flavor].label} • ${FROSTINGS[ord.frosting].label}</div>
+        `;
+        btn.addEventListener('click', () => startOrder(idx, false));
+        grid.appendChild(btn);
+      });
+    }
+
+    // =========================================================================
+    // 7. INPUT: Orbit Turntable & Tap-to-Place Toppings (Raycaster)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      dragMoved = false;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      if (Math.hypot(dx, dy) > 6) dragMoved = true;
+      orbitYaw -= dx * 0.008;
+      orbitPitch = Math.max(0.22, Math.min(1.15, orbitPitch + dy * 0.005));
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      isDragging = false;
+      if (!gameActive || dragMoved || currentStep !== 3 || !topSurfaceMesh) return;
+
+      const rect = canvas.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObject(topSurfaceMesh);
+      if (hits.length > 0) {
+        const localPt = toppingGroup.worldToLocal(hits[0].point.clone());
+        placeToppingAt(selectedTopping, localPt.x, localPt.z);
+      }
+    });
+
+    // Buttons
+    document.getElementById('btn-play-orders').addEventListener('click', () => startOrder(0, false));
+    document.getElementById('btn-play-free').addEventListener('click', () => startOrder(0, true));
+    document.getElementById('btn-orders').addEventListener('click', () => {
+      renderOrdersModal();
+      const ov = document.getElementById('orders-overlay');
+      ov.classList.remove('hidden'); ov.classList.add('flex');
+    });
+    document.getElementById('btn-close-orders').addEventListener('click', () => {
+      const ov = document.getElementById('orders-overlay');
+      ov.classList.add('hidden'); ov.classList.remove('flex');
+    });
+    document.getElementById('btn-switch-free').addEventListener('click', () => startOrder(0, true));
+    document.getElementById('btn-spin').addEventListener('click', () => { autoSpin = !autoSpin; SFX.click(); });
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      document.getElementById('btn-sound').textContent = SFX.toggle() ? '🔊' : '🔇';
+    });
+    document.getElementById('btn-next-step').addEventListener('click', () => {
+      SFX.click();
+      if (currentStep < 3) {
+        currentStep++;
+        renderStepControls();
+        if (currentStep === 3) showToast('Tap the cake top to place toppings!', 'bg-pink-300');
+      } else {
+        serveCake();
+      }
+    });
+    document.querySelectorAll('.step-dot').forEach((dot) => {
+      dot.style.cursor = 'pointer';
+      dot.addEventListener('click', () => {
+        currentStep = Number(dot.dataset.step);
+        SFX.click();
+        renderStepControls();
+      });
+    });
+    document.getElementById('btn-result-retry').addEventListener('click', () => startOrder(currentOrderIndex, isFreeMode));
+    document.getElementById('btn-result-next').addEventListener('click', () => {
+      if (!isFreeMode && currentOrderIndex < ORDERS.length - 1) startOrder(currentOrderIndex + 1, false);
+      else {
+        document.getElementById('result-overlay').classList.add('hidden');
+        document.getElementById('result-overlay').classList.remove('flex');
+        renderOrdersModal();
+        const ov = document.getElementById('orders-overlay');
+        ov.classList.remove('hidden'); ov.classList.add('flex');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. ANIMATION LOOP
+    // =========================================================================
+    // Show a cute preview cake on the start screen
+    cakeState.tiers = 2;
+    cakeState.bakeProgress = 100;
+    cakeState.frosting = 'pink';
+    rebuildCakeMesh();
+    addAutoRing('strawberry');
+    addSprinklesBurst();
+
+    let lastBakeDing = false;
+    let lastTime = performance.now();
+    let steamAccum = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (autoSpin && !isDragging) {
+        turntable.rotation.y += dt * 0.45;
+      }
+
+      // Baking rise interaction
+      if (isBakingHold && currentStep === 1 && gameActive) {
+        cakeState.bakeProgress = Math.min(100, cakeState.bakeProgress + dt * 36);
+        ovenGlow.intensity = 1.6;
+        rebuildCakeMesh();
+        steamAccum += dt;
+        if (steamAccum > 0.16) {
+          steamAccum = 0;
+          spawnSteamPuff();
+          SFX.bakeTick();
+        }
+        const pct = Math.round(cakeState.bakeProgress);
+        const bar = document.getElementById('bake-bar');
+        const pctEl = document.getElementById('bake-pct');
+        const statusEl = document.getElementById('bake-status');
+        if (bar) bar.style.width = `${pct}%`;
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (statusEl) statusEl.textContent = pct < 35 ? 'Raw Batter' : pct < 75 ? 'Rising nicely...' : 'Perfect Golden! ✨';
+        if (pct >= 80 && !lastBakeDing) {
+          lastBakeDing = true;
+          SFX.ding();
+          showToast('🔔 Ding! Baked golden!', 'bg-emerald-300');
+          updateOrderChecklist();
+        }
+      } else {
+        ovenGlow.intensity = Math.max(0, ovenGlow.intensity - dt * 3);
+        if (cakeState.bakeProgress < 50) lastBakeDing = false;
+      }
+
+      // Animate candle flames
+      candleFlames.forEach((f, i) => {
+        const s = 0.9 + Math.sin(now * 0.015 + i * 2) * 0.18;
+        f.scale.set(0.8 * s, 1.4 * s, 0.8 * s);
+      });
+
+      // Animate steam puffs
+      for (let i = steamPuffs.length - 1; i >= 0; i--) {
+        const p = steamPuffs[i];
+        p.life -= dt * 0.9;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.scale.setScalar(1 + (1 - p.life) * 1.4);
+        p.mesh.material.opacity = Math.max(0, p.life * 0.65);
+        if (p.life <= 0) {
+          steamGroup.remove(p.mesh);
+          steamPuffs.splice(i, 1);
+        }
+      }
+
+      // Smooth orbit camera around turntable
+      const radius = gameActive ? 6.8 : 6.4;
+      const targetY = 1.9 + (cakeState.tiers - 1) * 0.28;
+      camera.position.set(
+        Math.sin(orbitYaw) * Math.cos(orbitPitch) * radius,
+        Math.sin(orbitPitch) * radius + targetY * 0.4,
+        Math.cos(orbitYaw) * Math.cos(orbitPitch) * radius
+      );
+      camera.lookAt(0, targetY, 0);
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
