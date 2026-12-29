@@ -242,6 +242,20 @@ const HOME_BUTTON_SNIPPET = `
 </a>
 `;
 
+const FAVICON_TAGS = `
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+`;
+
+function injectFavicon(html) {
+  if (html.includes('/favicon.png')) return html;
+  if (/<\/head>/i.test(html)) {
+    return html.replace(/<\/head>/i, `${FAVICON_TAGS}</head>`);
+  }
+  return FAVICON_TAGS + html;
+}
+
 function injectHomeButton(html) {
   if (html.includes('id="iq-home-btn"')) return html;
   if (/<\/body>/i.test(html)) {
@@ -266,7 +280,7 @@ function serveFile(res, filePath) {
     }
     res.writeHead(200, { 'Content-Type': contentType });
     if (isGameHtml) {
-      res.end(injectHomeButton(data.toString('utf8')));
+      res.end(injectHomeButton(injectFavicon(data.toString('utf8'))));
       return;
     }
     res.end(data);
