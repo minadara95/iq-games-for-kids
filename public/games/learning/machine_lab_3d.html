@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Machine Lab 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+  <style>
+    .lab-dots { display: flex; gap: 6px; padding: 2px 4px; }
+    .lab-dots i { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--iq-ink); background: #fff; transition: background 0.2s; }
+    .lab-dots .ok { background: #3fc97f; }
+    .lab-dots .no { background: #f2484b; }
+    .lab-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; align-items: center; }
+    .lab-row .on { outline: 5px solid #35a7f2; outline-offset: 2px; }
+    @media (max-width: 420px) { .lab-dots { gap: 4px; } .lab-dots i { width: 17px; height: 17px; } }
+  </style>
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Six simple machines. Move the pivot, add a pulley, tilt the ramp: the push you need changes at once.
+const { COLORS, INK, world, T, to, wait, add, group, ball, tube, box, cone, ring } = Kit;
+const LOAD = 12; // How heavy the elephant is, in dots
+const HELPERS = [['chick', 2], ['rabbit', 4], ['bear', 8]];
+const save = window.IQ?.store.get('iq_machine_lab', null) || { done: {} };
+const keep = () => { window.IQ?.store.set('iq_machine_lab', save); window.IQ?.progress(Object.keys(save.done).length, LABS.length * HELPERS.length); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const elephant = (parent, size = 1.3) => { const g = Kit.toy('elephant', undefined, parent); g.scale.setScalar(size); return g; };
+// A knob that says "drag me"
+function knob(parent, turn = 0) {
+  const g = group(parent);
+  add(g, ball(0.24), COLORS.yellow, [0, 0, 0]);
+  [-1, 1].forEach((s) => { const a = group(g); a.rotation.z = turn; add(a, cone(0.13, 0.24), COLORS.orange, [s * 0.42, 0, 0], [0, 0, -s * Math.PI / 2]); });
+  Kit.idle((t) => { g.scale.setScalar(1 + Math.sin(t * 4) * 0.07); });
+  return g;
+}
+
+// Each lab: steps of its setting, the push it needs, and how to draw it.
+// make() gives { set(value), run(part of the way), spot, knob, axis, read(point) }
+const LABS = [
+  {
+    id: 'lever', icon: '⚖️', name: 'Lever', min: 1, max: 6, step: 0.5, first: 4,
+    tell: 'Move the yellow pivot! Where is it easy to lift the elephant?',
+    push: (a) => (LOAD * a) / (8 - a),
+    more: 'Pivot closer', less: 'Pivot away',
+    make() {
+      const plank = group(world);
+      add(plank, box(8, 0.18, 1, 0.05), COLORS.blue, [0, 0.1, 0]);
+      const pal = elephant(plank);
+      pal.position.set(-3.5, 0.18, 0);
+      const foot = group(world);
+      add(foot, cone(0.62, 0.95, 4), COLORS.purple, [0, 0.47, 0], [0, Math.PI / 4, 0]);
+      const k = knob(foot);
+      k.position.set(0, 0.35, 0.75);
+      let a = 4;
+      const tilt = (t) => {
+        const low = Math.asin(0.92 / (a));
+        const high = -Math.asin(clamp(0.92 / (8 - a), 0, 0.99));
+        const angle = low + (high - low) * t;
+        plank.rotation.z = angle;
+        const p = a - 4;
+        plank.position.set(p - p * Math.cos(angle), 0.95 - p * Math.sin(angle), 0);
+      };
+      return {
+        set(v) { a = v; foot.position.set(v - 4, 0, 0); tilt(0); },
+        run: tilt,
+        spot: (t) => { const p = new T.Vector3(3.5, 0.2, 0); plank.updateMatrixWorld(); return plank.localToWorld(p); },
+        rides: true, knob: foot, axis: 'z', read: (p) => p.x + 4, path: (v) => 0.8 + (8 - v) / 8,
+      };
+    },
+  },
+  {
+    id: 'pulley', icon: '🪝', name: 'Pulley', min: 1, max: 6, step: 1, first: 1,
+    tell: 'Add more wheels to the rope! The pull gets lighter.',
+    push: (n) => LOAD / n,
+    more: 'One more wheel', less: 'One wheel less',
+    make() {
+      [-3.4, 3.4].forEach((x) => add(world, box(0.3, 4.6, 0.3, 0.06), COLORS.orange, [x, 2.3, -0.6]));
+      add(world, box(7.4, 0.34, 0.5, 0.08), COLORS.orange, [0, 4.6, -0.5]);
+      const basket = group(world);
+      add(basket, box(2.7, 0.2, 1.3, 0.06), 0x9a5b2e, [0, 0.1, 0]);
+      const pal = elephant(basket);
+      pal.position.y = 0.2;
+      add(basket, box(2.7, 0.14, 0.3, 0.05), 0x9a5b2e, [0, 1.9, -0.1]);
+      [-1.25, 1.25].forEach((x) => add(basket, tube(0.03, 0.03, 1.8), 0xf4e0b0, [x, 1, -0.1]));
+      const ropes = group(world);
+      const wheels = group(world);
+      const tail = add(world, tube(0.04, 0.04, 1), 0xf4e0b0, [2.7, 2, 0]);
+      let n = 1;
+      let lift = 0;
+      const draw = () => {
+        basket.position.y = lift;
+        ropes.children.forEach((r) => { const top = 4.25; const low = 1.95 + lift; r.scale.y = top - low; r.position.y = (top + low) / 2; });
+        wheels.children.forEach((w) => { if (w.userData.low) w.position.y = 2.05 + lift; w.rotation.z = -lift * n * 2; });
+        const end = 1.7 - lift * 0.55;
+        tail.scale.y = 4.25 - end;
+        tail.position.y = (4.25 + end) / 2;
+      };
+      return {
+        set(v) {
+          n = v;
+          lift = 0;
+          ropes.clear();
+          wheels.clear();
+          for (let i = 0; i < n; i++) {
+            const x = (i - (n - 1) / 2) * 0.42;
+            add(ropes, tube(0.035, 0.035, 1), 0xf4e0b0, [x, 0, 0]);
+            const w = group(wheels, x, i % 2 ? 0 : 4.25, 0.05);
+            w.userData.low = i % 2 === 1;
+            add(w, tube(0.24, 0.24, 0.14), i % 2 ? COLORS.green : COLORS.red, [0, 0, 0], [Math.PI / 2, 0, 0]);
+            add(w, ball(0.07), 0xffffff, [0.13, 0, 0.07]);
+          }
+          const w = group(wheels, 2.5, 4.25, 0.05);
+          add(w, tube(0.24, 0.24, 0.14), COLORS.red, [0, 0, 0], [Math.PI / 2, 0, 0]);
+          add(w, ball(0.07), 0xffffff, [0.13, 0, 0.07]);
+          draw();
+        },
+        run(t) { lift = t * 1.5; draw(); },
+        spot: () => new T.Vector3(2.75, 0, 0.35), pulls: true, path: (v) => v,
+      };
+    },
+  },
+  {
+    id: 'ramp', icon: '📐', name: 'Ramp', min: 2, max: 9, step: 0.5, first: 2.5,
+    tell: 'Drag the ramp! A long gentle slope is easy to push up.',
+    push: (l) => (LOAD * 1.5) / l,
+    more: 'Longer ramp', less: 'Shorter ramp',
+    make() {
+      add(world, box(2, 1.5, 2, 0.08), COLORS.green, [4.6, 0.75, 0]);
+      Kit.toy('house', undefined, world).position.set(4.9, 1.5, -0.5);
+      const ramp = group(world);
+      const cart = group(world);
+      elephant(cart, 1.05).position.y = 0.32;
+      add(cart, box(1.5, 0.16, 1, 0.05), COLORS.red, [0, 0.25, 0]);
+      [[-0.5, 0.4], [0.5, 0.4], [-0.5, -0.4], [0.5, -0.4]].forEach(([x, z]) => add(cart, tube(0.16, 0.16, 0.12), INK, [x, 0.16, z], [Math.PI / 2, 0, 0]));
+      const k = knob(world);
+      let long = 3;
+      let base = 3;
+      const top = 3.6;
+      const at = (t) => { const s = t * (long + 0.9); const on = Math.min(s, long); return [top - base + (on / long) * base + Math.max(0, s - long), (on / long) * 1.5]; };
+      let part = 0;
+      const place = (t) => { part = t; const [x, y] = at(t); cart.position.set(x, y + 0.03, 0); cart.rotation.z = t * (long + 0.9) < long ? Math.asin(1.5 / long) : 0; };
+      return {
+        set(v) {
+          long = v;
+          base = Math.sqrt(v * v - 2.25);
+          ramp.clear();
+          const s = new T.Shape([new T.Vector2(top - base, 0), new T.Vector2(top, 0), new T.Vector2(top, 1.5)]);
+          const g = new T.ExtrudeGeometry(s, { depth: 1.6, bevelEnabled: false });
+          add(ramp, g, 0xffc46b, [0, 0, -0.8]);
+          k.position.set(top - base, 0.2, 1.15);
+          place(0);
+        },
+        run: place,
+        spot: () => { const a = cart.rotation.z; return new T.Vector3(cart.position.x - Math.cos(a) * 1.15, Math.max(0, cart.position.y - Math.sin(a) * 1.15), 0.1); },
+        behind: true, knob: k, axis: 'z', read: (p) => Math.hypot(Math.max(1.4, top - p.x), 1.5), path: (v) => v / 3,
+      };
+    },
+  },
+  {
+    id: 'wheel', icon: '⚙️', name: 'Wheel', min: 0.5, max: 2.25, step: 0.25, first: 0.5,
+    tell: 'Make the wheel bigger! Then a tiny friend can turn it.',
+    push: (r) => (LOAD * 0.35) / r,
+    more: 'Bigger wheel', less: 'Smaller wheel',
+    make() {
+      [-2.6, 2.6].forEach((x) => add(world, box(0.3, 3.1, 0.4, 0.06), 0x9a5b2e, [x, 1.55, -0.4]));
+      const axle = group(world, 0, 2.7, -0.4);
+      add(axle, tube(0.35, 0.35, 5.6, 26), 0xc98246, [0, 0, 0], [0, 0, Math.PI / 2]);
+      for (let i = 0; i < 9; i++) add(axle, ring(0.37, 0.035), 0xf4e0b0, [-1.6 + i * 0.09, 0, 0], [0, Math.PI / 2, 0]);
+      const wheel = group(world, 1.6, 2.7, 0.35);
+      const rope = add(world, tube(0.045, 0.045, 1), 0xf4e0b0, [-1.25, 1, -0.05]);
+      const bucket = group(world, -1.25, 0, 0);
+      add(bucket, box(1.9, 0.2, 1.2, 0.06), COLORS.blue, [0, 0.1, 0]);
+      const pal = elephant(bucket, 1.05);
+      pal.position.y = 0.2;
+      const k = knob(world, Math.PI / 2);
+      let r = 1;
+      const place = (t) => {
+        bucket.position.y = t * 1;
+        axle.rotation.x = -t * 2.9;
+        wheel.rotation.z = -t * 6;
+        const low = 1.2 + bucket.position.y;
+        rope.scale.y = 2.6 - low + 0.2;
+        rope.position.y = (2.6 + low - 0.2) / 2;
+      };
+      return {
+        set(v) {
+          r = v;
+          wheel.clear();
+          add(wheel, ring(r, 0.1), COLORS.red, [0, 0, 0]);
+          [0, 1, 2, 3].forEach((i) => add(wheel, box(r * 2, 0.1, 0.1, 0.03), COLORS.orange, [0, 0, 0], [0, 0, (i * Math.PI) / 4]));
+          for (let i = 0; i < 8; i++) add(wheel, ball(0.12), COLORS.yellow, [Math.cos((i * Math.PI) / 4) * (r + 0.1), Math.sin((i * Math.PI) / 4) * (r + 0.1), 0.05]);
+          k.position.set(1.6, 2.7 + r + 0.32, 0.7);
+          place(0);
+        },
+        run: place,
+        spot: () => new T.Vector3(1.6 + r + 0.35, Math.max(0, 2.2 - 0.6), 0.5), hangs: true, knob: k, axis: 'z', read: (p) => p.y - 2.7 - 0.32, path: (v) => v,
+      };
+    },
+  },
+  {
+    id: 'wedge', icon: '🧊', name: 'Wedge', min: 1, max: 6, step: 1, first: 1,
+    tell: 'Break the ice and free the fish! Try a thin sharp wedge.',
+    push: (n) => LOAD / n,
+    more: 'Sharper', less: 'Wider',
+    make() {
+      const iceMat = new T.MeshStandardMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.62, roughness: 0.2 });
+      const halves = [-1, 1].map((s) => { const g = group(world, s * 0.02, 0, 0); add(g, box(1.7, 2.2, 1.5, 0.1), iceMat, [s * 0.86, 1.1, 0]); add(g, cone(0.4, 0.7, 6), iceMat, [s * 0.9, 2.4, -0.2]); return g; });
+      const fish = Kit.toy('fish', undefined, world);
+      fish.position.set(0, 0.35, 0);
+      const wedge = group(world);
+      let wide = 1;
+      const place = (t) => { wedge.position.y = 2.2 - t * 1.5; halves.forEach((h, i) => { const s = i ? 1 : -1; h.position.x = s * (0.02 + t * wide * 0.5 + (t >= 1 ? 0.5 : 0)); h.rotation.z = -s * t * 0.12; }); fish.position.y = t >= 1 ? 0.75 : 0.35; fish.scale.setScalar(t >= 1 ? 1.35 : 1); };
+      return {
+        set(v) {
+          wide = 1.5 / v;
+          wedge.clear();
+          const s = new T.Shape([new T.Vector2(0, 0), new T.Vector2(wide / 2, 1.7), new T.Vector2(-wide / 2, 1.7)]);
+          add(wedge, new T.ExtrudeGeometry(s, { depth: 0.9, bevelEnabled: false }), 0xaebccf, [0, 0, -0.45]);
+          add(wedge, box(wide + 0.3, 0.24, 1.1, 0.06), COLORS.red, [0, 1.8, 0]);
+          place(0);
+        },
+        run: place,
+        spot: () => new T.Vector3(0, wedge.position.y + 1.95, 0), jumps: true, path: (v) => v,
+      };
+    },
+  },
+  {
+    id: 'screw', icon: '🔩', name: 'Screw', min: 1, max: 6, step: 1, first: 1,
+    tell: 'More rings on the screw make it easy to turn!',
+    push: (n) => LOAD / n,
+    more: 'More rings', less: 'Fewer rings',
+    make() {
+      add(world, box(2.4, 0.6, 1.8, 0.1), 0x5b86c9, [0, 0.3, 0]);
+      const screw = group(world);
+      const top = group(world);
+      add(top, box(3, 0.2, 1.5, 0.06), 0x9a5b2e, [0, 0.1, 0]);
+      const pal = elephant(top, 1.15);
+      pal.position.y = 0.2;
+      let n = 1;
+      const place = (t) => { screw.position.y = 0.25 + t * 1.25; screw.rotation.y = t * n * Math.PI * 2; top.position.y = 1.95 + t * 1.25; };
+      return {
+        set(v) {
+          n = v;
+          screw.clear();
+          add(screw, tube(0.26, 0.26, 1.7), 0xaebccf, [0, 0.85, 0]);
+          const pts = [];
+          const turns = v * 1.3;
+          for (let i = 0; i <= turns * 20; i++) { const a = (i / 20) * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a) * 0.34, (i / (turns * 20)) * 1.6 + 0.05, Math.sin(a) * 0.34)); }
+          add(screw, new T.TubeGeometry(new T.CatmullRomCurve3(pts), pts.length * 2, 0.075, 7), COLORS.orange);
+          add(screw, tube(0.07, 0.07, 3), COLORS.red, [0, 1.5, 0], [0, 0, Math.PI / 2]);
+          [-1.5, 1.5].forEach((x) => add(screw, ball(0.15), COLORS.yellow, [x, 1.5, 0]));
+          place(0);
+        },
+        run: place,
+        spot: (t) => { const a = t * n * Math.PI * 2; return new T.Vector3(Math.cos(a) * 1.85, Math.max(0, 0.95 + t * 1.25 - 0.6), Math.sin(a) * 1.2 + 0.2); }, hangs: true, path: (v) => v,
+      };
+    },
+  },
+];
+
+function room() {
+  Kit.closeCover();
+  Kit.stage('🧪', '');
+  Kit.island(10.5, 7, 0xdfe8f5, 0x8fa4c8);
+  LABS.forEach((lab, i) => {
+    const g = group(world, ((i % 3) - 1) * 3.2, 0, i < 3 ? -1.7 : 1.5);
+    add(g, tube(1.15, 1.25, 0.3, 32), [COLORS.blue, COLORS.orange, COLORS.green, COLORS.red, COLORS.purple, COLORS.yellow][i], [0, 0.15, 0]);
+    add(g, tube(1, 1, 0.06, 32), 0xffffff, [0, 0.32, 0]);
+    const l = Kit.label(g, lab.icon, 1.25, INK, [0, 1.15, 0]);
+    Kit.idle((t) => { l.position.y = 1.15 + Math.sin(t * 2 + i) * 0.07; });
+    // One small light for each friend who managed it here
+    HELPERS.forEach(([who], k) => add(g, ball(0.13), save.done[lab.id + who] ? COLORS.green : 0xc3cfe0, [(k - 1) * 0.4, 0.35, 0.85]));
+    Kit.touch(g, { tap: () => { Kit.sound('good'); open(i); } }, 1.05);
+    Kit.grow(g, 1, i * 60);
+  });
+  Kit.setTray();
+  Kit.view(10.6, 7.2, [0, 0.3, 0], 0.8);
+  Kit.say('Pick a machine!');
+}
+
+let friend = 2;
+function open(i) {
+  const lab = LABS[i];
+  Kit.stage(lab.icon, '');
+  Kit.island(12.5, 4.4, 0xcfe0f5, 0x8fa4c8);
+  const m = lab.make();
+  let value = lab.first;
+  let busy = false;
+  const holder = group(world);
+  let helper = null;
+  let turn = 0;
+  const stand = (t = 0) => {
+    const p = m.spot(t);
+    helper.position.copy(p);
+  };
+  function choose(k) {
+    friend = k;
+    holder.clear();
+    helper = group(holder);
+    const toy = Kit.toy(HELPERS[k][0], undefined, helper);
+    toy.scale.setScalar([0.62, 0.8, 1.05][k]);
+    toy.rotation.y = m.behind ? 1.1 : m.pulls || m.hangs ? -0.5 : 0;
+    helper.toy = toy;
+    stand();
+    Kit.grow(helper);
+  }
+  // ---------- The push: one dot for each bit of force ----------
+  const dots = Kit.el('<div class="lab-dots" role="img"></div>');
+  function meter() {
+    const need = lab.push(value);
+    const strong = HELPERS[friend][1];
+    dots.setAttribute('aria-label', `Push needed: ${need.toFixed(1)}. ${HELPERS[friend][0]} has ${strong}.`);
+    dots.innerHTML = Array.from({ length: LOAD }, (_, d) => `<i class="${d < Math.ceil(need - 0.05) ? (d < strong ? 'ok' : 'no') : ''}"></i>`).join('');
+  }
+  function set(v, quiet) {
+    v = clamp(Math.round((v - lab.min) / lab.step) * lab.step + lab.min, lab.min, lab.max);
+    if (v !== value && !quiet) Kit.sound('tap');
+    value = v;
+    m.set(v);
+    if (helper) stand();
+    meter();
+  }
+  const arrow = group(world);
+  add(arrow, cone(0.24, 0.36), COLORS.red, [0, 0, 0], [Math.PI, 0, 0]);
+  const shaft = add(arrow, tube(0.09, 0.09, 1), COLORS.red, [0, 0.5, 0]);
+  Kit.idle((t) => {
+    // The arrow over the friend is as long as the push that is needed
+    const need = lab.push(value);
+    const long = 0.15 + need * 0.13;
+    shaft.scale.y = long;
+    shaft.position.y = 0.15 + long / 2;
+    arrow.visible = !busy && Boolean(helper);
+    if (helper) {
+      arrow.position.copy(helper.position);
+      arrow.position.y += [1, 1.25, 1.45][friend] + Math.sin(t * 5) * 0.06;
+      if (m.behind) { arrow.rotation.z = Math.PI / 2 + 0.001; arrow.position.x -= 0.1; }
+      arrow.children.forEach((c) => { c.material = Kit.mat(need <= HELPERS[friend][1] + 0.05 ? COLORS.green : COLORS.red); });
+    }
+  });
+  async function go() {
+    if (busy) return;
+    busy = true;
+    const need = lab.push(value);
+    const [who, strong] = HELPERS[friend];
+    const p = { t: 0 };
+    let live = true;
+    Kit.idle(() => { if (live) { m.run(p.t); stand(p.t); } });
+    if (m.rides || m.jumps) { const y = helper.toy.position.y; await to(helper.toy.position, { y: y + 1.1 }, 420, 'hop'); }
+    if (need <= strong + 0.05) {
+      const time = 600 + 420 * m.path(value);
+      const beats = Math.max(1, Math.round(m.path(value) * 1.5));
+      for (let b = 1; b <= beats; b++) {
+        Kit.sound(m.jumps ? 'place' : 'step');
+        if (m.jumps && b > 1) to(helper.toy.position, { y: 0.8 }, time / beats, 'hop');
+        else Kit.hop(helper.toy, 0.08, time / beats);
+        await to(p, { t: b / beats }, time / beats, m.jumps ? 'out' : 'both');
+      }
+      Kit.sound('good');
+      const fresh = !save.done[lab.id + who];
+      save.done[lab.id + who] = 1;
+      keep();
+      if (fresh) Kit.party();
+      Kit.say(friend === 0 ? 'Wow! So small, and so strong!' : 'It works!', false);
+      helper.toy.rotation.y = 0;
+      await Kit.hop(helper.toy, 0.5, 420);
+      await wait(900);
+      await to(p, { t: 0 }, 700, 'both');
+    } else {
+      // Not strong enough: it gives a little and sinks back
+      const give = Math.min(0.16, (strong / need) * 0.18);
+      Kit.sound('oops');
+      for (let n = 0; n < 2; n++) { await to(p, { t: give }, 260); await Kit.shake(helper.toy, 0.05); await to(p, { t: 0 }, 220); }
+      Kit.say(['Too heavy! Change the machine.', 'Oof! What makes it easier?'][turn++ % 2], false);
+    }
+    live = false;
+    m.set(value);
+    choose(friend);
+    busy = false;
+  }
+  choose(friend);
+  set(value, true);
+  if (m.knob) {
+    const back = () => set(value, true);
+    Kit.touch(m.knob, { drag: back, axis: m.axis, lift: 0, move: (p) => { if (busy) { back(); return; } set(m.read(p)); } }, 0.7);
+  }
+  const pals = Kit.el('<div class="kit-tools"></div>');
+  const FACE = ['🐤', '🐰', '🐻'];
+  const drawPals = () => pals.replaceChildren(...HELPERS.map(([who], k) => Kit.button(FACE[k], who, () => { if (busy) return; Kit.sound('pop'); choose(k); meter(); drawPals(); }, `iq-round ${k === friend ? 'on' : ''}`)));
+  drawPals();
+  const box_ = Kit.el('<div class="kit-code"></div>');
+  box_.append(dots);
+  const row = Kit.tools([['➖', lab.less, () => { if (!busy) set(value + (lab.id === 'lever' ? lab.step : -lab.step)); }], ['play', 'Go', go], ['➕', lab.more, () => { if (!busy) set(value + (lab.id === 'lever' ? -lab.step : lab.step)); }]]);
+  const both = Kit.el('<div class="lab-row"></div>');
+  both.append(pals, row);
+  Kit.setTray(box_, both);
+  Kit.view(10.4, 5.6, [0, lab.id === 'wedge' ? 2.7 : 2.2, 0], 0.16);
+  Kit.say(lab.tell);
+  Kit.debug = { lab, set, go, choose: (k) => { choose(k); meter(); drawPals(); }, value: () => value, busy: () => busy, open };
+}
+
+Kit.start({ title: 'Machine Lab', gesture: 'drag', sky: ['#a9c8ff', '#fff4dc'], groups: [], noMap: true, open: room, map: room });
+Kit.debug = { open, LABS };
+</script>
+</body>
+</html>

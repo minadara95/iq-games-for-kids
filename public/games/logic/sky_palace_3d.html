@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sky Palace 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// A palace in the clouds where near and far may touch: the princess walks over whatever
+// looks joined. Turn, lift and tip the golden parts until the way looks whole.
+const { COLORS, INK, world, T } = Kit;
+
+// ---------- Impossible geometry ----------
+// Seen along the diagonal (1, 1, 1), every cube (x, y, z) covers the same spot as (x+k, y+k, z+k).
+// So a floor tile's place in the picture is just u = x - y and v = z - y, and two tiles that
+// are neighbours there look joined, however far apart they really are.
+const STEP = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // Quarter turns: right-down, left-down, left-up, right-up
+const spotKey = (u, v) => u * 1000 + v;
+
+// Where a part's cubes are in a given state. A part turns ('turn', around the upright), tips
+// ('tip', around a flat axle) or rises ('lift')
+function cubesOf(part, state) {
+  if (!part.kind || !state) return part.cells;
+  if (part.kind === 'lift') return part.cells.map(([x, y, z]) => [x, y + state, z]);
+  const [px, py, pz] = part.pivot;
+  return part.cells.map((c) => {
+    let [x, y, z] = [c[0] - px, c[1] - py, c[2] - pz];
+    for (let i = 0; i < state; i++) {
+      if (part.kind === 'turn') [x, z] = [z, -x];
+      else if (part.axle === 'z') [x, y] = [-y, x];
+      else [y, z] = [-z, y];
+    }
+    return [x + px, y + py, z + pz];
+  });
+}
+// The floor of the whole palace: which tiles can be walked on, by their place in the picture
+function floorOf(parts, states) {
+  const solid = new Set();
+  const front = new Map(); // The nearest cube at each spot
+  parts.forEach((part, p) => cubesOf(part, states[p]).forEach(([x, y, z], c) => {
+    solid.add(`${x},${y},${z}`);
+    const key = spotKey(x - y, z - y);
+    const deep = x + y + z;
+    if (!front.has(key) || front.get(key).deep < deep) front.set(key, { deep, p, c, x, y, z, u: x - y, v: z - y });
+  }));
+  const floor = new Map();
+  front.forEach((tile, key) => {
+    if (solid.has(`${tile.x},${tile.y + 1},${tile.z}`)) return;
+    // A nearer cube whose side hangs over this tile hides it
+    const hidden = [[-1, -1], [-1, 0], [0, -1]].some(([du, dv]) => (front.get(spotKey(tile.u + du, tile.v + dv))?.deep ?? -1e9) > tile.deep + 0.5);
+    if (!hidden) floor.set(key, tile);
+  });
+  return floor;
+}
+// The way between two spots, or everything that can be reached when there is no goal
+function walk(floor, from, goal) {
+  const back = new Map([[from, null]]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++) {
+    if (queue[i] === goal) break;
+    const { u, v } = floor.get(queue[i]);
+    STEP.forEach(([du, dv]) => {
+      const next = spotKey(u + du, v + dv);
+      if (floor.has(next) && !back.has(next)) { back.set(next, queue[i]); queue.push(next); }
+    });
+  }
+  if (goal === undefined) return back;
+  if (!back.has(goal)) return null;
+  const way = [];
+  for (let at = goal; at !== from; at = back.get(at)) way.unshift(at);
+  return way;
+}
+const spotOf = (floor, p, c) => { for (const [key, t] of floor) if (t.p === p && t.c === c) return key; return null; };
+const canMoveWith = (part) => part.kind !== 'tip';
+const nextStates = (part, s) => (part.kind === 'lift' ? [s - 1, s + 1].filter((n) => n >= 0 && n <= part.top) : [(s + 1) % 4, (s + 3) % 4]);
+
+// The fewest moves of golden parts, as a list of [part, state], with where the princess must stand
+function solve(parts, states, hero, goal, limit = 4000) {
+  const seen = new Map();
+  const queue = [];
+  const enter = (st, p, c, from, move) => {
+    const floor = floorOf(parts, st);
+    const at = spotOf(floor, p, c);
+    if (at === null) return false;
+    const area = walk(floor, at);
+    const id = `${st.join()}|${Math.min(...area.keys())}`;
+    if (seen.has(id)) return false;
+    const node = { st, floor, area, from, move };
+    seen.set(id, node);
+    queue.push(node);
+    const end = spotOf(floor, goal[0], goal[1]);
+    return end !== null && area.has(end);
+  };
+  const story = (node) => { const list = []; for (let n = node; n.from; n = n.from) list.unshift(n.move); return list; };
+  if (enter(states, hero[0], hero[1], null, null)) return [];
+  for (let i = 0; i < queue.length && i < limit; i++) {
+    const node = queue[i];
+    for (let p = 0; p < parts.length; p++) {
+      if (!parts[p].kind) continue;
+      // It matters whether she stands on the part itself, and if so on which tile
+      const stands = [];
+      let elsewhere = null;
+      node.area.forEach((_, key) => { const t = node.floor.get(key); if (t.p === p) stands.push([t.p, t.c]); else elsewhere = elsewhere || [t.p, t.c]; });
+      const choices = [elsewhere, ...(canMoveWith(parts[p]) ? stands : [])].filter(Boolean);
+      for (const s of nextStates(parts[p], node.st[p])) {
+        const st = node.st.map((v, k) => (k === p ? s : v));
+        for (const [cp, cc] of choices) if (enter(st, cp, cc, node, { part: p, state: s, stand: [cp, cc] })) return story(queue[queue.length - 1]);
+      }
+    }
+  }
+  return null;
+}
+
+// ---------- Building palaces ----------
+// far: how far apart in depth neighbouring parts may be. parts: the golden parts, in order
+const CHAPTERS = [
+  { icon: '🌅', name: 'Turning bridges', far: 0, levels: [['turn'], ['turn'], ['turn', 'turn'], ['turn', 'turn'], ['turn', 'turn', 'turn'], ['turn', 'turn', 'turn']] },
+  { icon: '☁️', name: 'Rising stones', far: 1, levels: [['lift'], ['lift', 'turn'], ['lift', 'lift'], ['turn', 'lift'], ['lift', 'turn', 'lift'], ['turn', 'lift', 'turn']] },
+  { icon: '🌙', name: 'Near is far', far: 4, levels: [['tip'], ['turn', 'tip'], ['tip', 'tip'], ['lift', 'tip'], ['tip', 'turn', 'lift'], ['tip', 'lift', 'tip']] },
+  { icon: '👑', name: 'Ride along', far: 3, levels: [['carry'], ['hoist'], ['carry', 'turn'], ['hoist', 'tip'], ['carry', 'hoist'], ['turn', 'carry', 'lift']] },
+];
+function build(kinds, far, rng) {
+  const parts = [];
+  const states = [];
+  let [u, v] = [0, 0];
+  let dir = rng.int(4);
+  let deep = 0;
+  const go = (n = 1) => { u += STEP[dir][0] * n; v += STEP[dir][1] * n; };
+  const cube = (a = u, b = v, k = deep) => [a + k, k, b + k];
+  const veer = () => { dir = (dir + (rng.next() < 0.5 ? 1 : 3)) % 4; };
+  // Going towards the viewer in the picture, the next part must be nearer, or its floor gets hidden
+  const shift = () => { if (far) deep += (dir < 2 ? 1 : -1) * rng.int(far + 1); };
+  const plain = (n) => {
+    const cells = [];
+    const bend = n > 2 && rng.next() < 0.75 ? 1 + rng.int(n - 2) : -1;
+    for (let i = 0; i < n; i++) { cells.push(cube()); if (i === bend) veer(); go(); }
+    parts.push({ cells });
+    states.push(0);
+  };
+  plain(3 + rng.int(2));
+  kinds.forEach((kind) => {
+    shift();
+    if (kind === 'carry') {
+      // An arm takes her from one side of its middle to another
+      const long = 2 + rng.int(2);
+      const tip = dir;
+      const cells = Array.from({ length: long + 1 }, (_, i) => cube(u + STEP[dir][0] * i, v + STEP[dir][1] * i));
+      const pivot = cells[long];
+      go(long);
+      veer();
+      const turns = [1, 3].find((s) => { const [x, , z] = cubesOf({ kind: 'turn', pivot, cells: [cells[0]] }, s)[0]; return Math.sign(x - pivot[0]) === STEP[dir][0] && Math.sign(z - pivot[2]) === STEP[dir][1]; });
+      if (!turns) veer();
+      go(long + 1);
+      parts.push({ kind: 'turn', carry: true, cells, pivot, tip });
+      states.push(rng.next() < 0.5 ? 0 : 2);
+    } else if (kind === 'hoist') {
+      const top = 2 + rng.int(2);
+      const cells = [cube()];
+      go();
+      if (rng.next() < 0.5) { cells.push(cube()); go(); }
+      u -= top;
+      v -= top;
+      parts.push({ kind: 'lift', carry: true, cells, top });
+      states.push(rng.next() < 0.6 ? 0 : 1);
+    } else {
+      const long = kind === 'lift' ? 1 + rng.int(3) : 3 + rng.int(2);
+      const cells = Array.from({ length: long }, (_, i) => cube(u + STEP[dir][0] * i, v + STEP[dir][1] * i));
+      if (kind === 'lift') {
+        const [top, right] = [3, 1 + rng.int(3)];
+        // Its place in the way is `right` steps up
+        parts.push({ kind, cells: cells.map(([x, y, z]) => [x, y - right, z]), top });
+        states.push(rng.pick([0, 1, 2, 3].filter((s) => s !== right)));
+      } else {
+        parts.push({ kind, cells, pivot: kind === 'tip' ? cells[rng.next() < 0.5 ? 0 : long - 1] : rng.pick(cells), axle: STEP[dir][0] ? 'z' : 'x' });
+        states.push(1 + rng.int(3));
+      }
+      go(long);
+    }
+    shift();
+    plain(3 + rng.int(2));
+  });
+  return { parts, states, hero: [0, 0], goal: [parts.length - 1, parts[parts.length - 1].cells.length - 1] };
+}
+function sizeOf({ parts, states }) {
+  const all = parts.flatMap((p, i) => (p.kind ? [0, 1, 2, 3].filter((s) => p.kind !== 'lift' || s <= p.top) : [states[i]]).flatMap((s) => cubesOf(p, s))).map(([x, y, z]) => [(x - z) * Math.SQRT1_2, (2 * y - x - z) / Math.sqrt(6)]);
+  const range = (k) => [Math.min(...all.map((p) => p[k])), Math.max(...all.map((p) => p[k]))];
+  return [range(0), range(1)];
+}
+function makePalace(chapter, at) {
+  const { far, levels } = CHAPTERS[chapter];
+  const kinds = levels[at];
+  for (let attempt = 0; attempt < 6000; attempt++) {
+    const rng = Kit.random((chapter * 10 + at + 1) * 9001 + attempt);
+    const plan = build(kinds, far, rng);
+    const { parts, states, hero, goal } = plan;
+    const keys = parts.flatMap((p, i) => cubesOf(p, states[i]).map((c) => c.join()));
+    if (new Set(keys).size !== keys.length) continue;
+    const floor = floorOf(parts, states);
+    if (spotOf(floor, ...hero) === null || spotOf(floor, ...goal) === null) continue;
+    const [[x0, x1], [y0, y1]] = sizeOf(plan);
+    if (x1 - x0 > 9.5 || y1 - y0 > 10) continue;
+    const way = solve(parts, states, hero, goal, 300);
+    if (!way || way.length < kinds.length || new Set(way.map((m) => m.part)).size < kinds.length) continue;
+    // Towers under the plain parts, wherever they hide nothing
+    plan.towers = [];
+    parts.forEach((p) => {
+      if (p.kind) return;
+      [p.cells[0], p.cells[p.cells.length - 1], p.cells[1]].forEach(([x, y, z], i) => {
+        if (i === 2 && rng.next() < 0.5) return;
+        const tower = { cells: Array.from({ length: 2 + rng.int(4) }, (_, k) => [x, y - 1 - k, z]) };
+        const more = [...parts, ...plan.towers, tower];
+        const st = more.map((_, k) => states[k] || 0);
+        const taken = new Set([...parts, ...plan.towers].flatMap((q) => (q.kind ? [0, 1, 2, 3].flatMap((s) => cubesOf(q, s)) : q.cells)).map((c) => c.join()));
+        if (tower.cells.some((c) => taken.has(c.join()))) return;
+        const again = solve(more, st, hero, goal, 300);
+        if (again && again.length === way.length && spotOf(floorOf(more, st), ...goal) !== null) plan.towers.push(tower);
+      });
+    });
+    return { ...plan, best: way.length, attempt };
+  }
+  throw new Error(`No palace ${chapter} ${at}`);
+}
+
+// ---------- Look ----------
+const PALETTES = [
+  { sky: ['#ffb199', '#fff0d2'], stone: 0xffe3c2, tower: 0xf5b896, gold: 0xffc62e },
+  { sky: ['#7cc6f2', '#f6e6ff'], stone: 0xf3f6ff, tower: 0xa9c4f0, gold: 0xff9e5e },
+  { sky: ['#3c3f87', '#c391d8'], stone: 0xcfc4ff, tower: 0x8f7fd6, gold: 0x5fe0c8 },
+  { sky: ['#ff9ec4', '#fff3c9'], stone: 0xffeef5, tower: 0xf5a3c2, gold: 0x8f7bf0 },
+];
+const NEAR = 14; // Moves things straight at the viewer: same picture, nothing in front
+const UP = new T.Vector3(0, 1, 0);
+
+function princess(parent) {
+  const g = Kit.group(parent);
+  const body = Kit.group(g);
+  Kit.add(body, Kit.cone(0.3, 0.62), COLORS.pink, [0, 0.31, 0]);
+  Kit.add(body, Kit.tube(0.31, 0.31, 0.05), 0xffffff, [0, 0.03, 0]);
+  Kit.add(body, Kit.ball(0.2), 0xffe0c4, [0, 0.72, 0]);
+  Kit.add(body, Kit.ball(0.22), 0x7a4a24, [0, 0.76, -0.05], [0, 0, 0], [1, 0.95, 0.9]);
+  Kit.add(body, Kit.ball(0.12), 0x7a4a24, [0, 0.58, -0.2], [0, 0, 0], [1, 1.7, 0.8]);
+  Kit.face(body, 0, 0.72, 0.17, 0.5);
+  Kit.add(body, Kit.tube(0.13, 0.1, 0.09, 8), COLORS.yellow, [0, 0.98, 0]);
+  [0, 1, 2, 3].forEach((i) => Kit.add(body, Kit.cone(0.035, 0.1, 6), COLORS.yellow, [Math.cos(i * 1.57) * 0.1, 1.05, Math.sin(i * 1.57) * 0.1]));
+  g.userData.body = body;
+  return g;
+}
+
+function start(group, at, index) {
+  const plan = makePalace(group, at);
+  const { parts, towers } = plan;
+  const states = [...plan.states, ...towers.map(() => 0)];
+  const all = [...parts, ...towers];
+  const look = PALETTES[group];
+  Kit.sky(...look.sky);
+  Kit.lens(0.6);
+  const [[x0, x1], [y0, y1]] = sizeOf(plan);
+  // The palace is turned so the diagonal looks straight at the player
+  const palace = Kit.group(world);
+  palace.rotation.y = -Math.PI / 4;
+  const pitch = Math.asin(1 / Math.sqrt(3));
+  // The middle of the picture, as a point in front of the viewer
+  const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2 - 0.3];
+  Kit.view(x1 - x0 + 2.4, y1 - y0 + 3.8, [mx, (my - 0.3) * Math.cos(pitch), -(my - 0.3) * Math.sin(pitch)], pitch);
+
+  const plainBox = new T.BoxGeometry(1, 1, 1);
+  const block = (parent, [x, y, z], color, tile) => {
+    const m = Kit.add(parent, plainBox, color, [x, y, z]);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    if (tile) { const t = Kit.add(parent, new T.PlaneGeometry(0.8, 0.8), new T.MeshBasicMaterial({ color: tile, transparent: true, opacity: 0.22 }), [x, y + 0.503, z], [-Math.PI / 2, 0, 0]); t.receiveShadow = false; }
+    return m;
+  };
+  parts.forEach((part) => {
+    if (part.kind) return;
+    part.cells.forEach((c) => block(palace, c, look.stone, 0xffffff));
+  });
+  towers.forEach((tower, i) => {
+    tower.cells.forEach(([x, y, z], k) => {
+      block(palace, [x, y, z], look.tower);
+      if (k % 2 === i % 2) {
+        const light = new T.MeshBasicMaterial({ color: 0xfff3b0 });
+        Kit.add(palace, new T.PlaneGeometry(0.26, 0.42), light, [x, y, z + 0.502]);
+        Kit.add(palace, new T.PlaneGeometry(0.26, 0.42), light, [x + 0.502, y, z], [0, Math.PI / 2, 0]);
+      }
+    });
+    const [x, y, z] = tower.cells[tower.cells.length - 1];
+    const tail = Kit.add(palace, Kit.cone(0.5, 0.8), look.tower, [x, y - 0.9, z], [Math.PI, 0, 0]);
+    tail.castShadow = false;
+  });
+  // The door: always the last tile
+  const floorNow = () => floorOf(all, states);
+  const spotPlace = (u, v) => [u + NEAR, NEAR + 0.5, v + NEAR];
+  const goalTile = () => { const f = floorNow(); return f.get(spotOf(f, ...plan.goal)); };
+  const door = Kit.group(palace);
+  const end = goalTile();
+  door.position.set(...spotPlace(end.u, end.v));
+  door.position.addScalar(-1); // Behind the princess
+  door.rotation.y = Math.PI / 4;
+  [-1, 1].forEach((s) => Kit.add(door, Kit.tube(0.07, 0.08, 0.9), look.gold, [s * 0.36, 0.45, 0]));
+  Kit.add(door, Kit.ring(0.36, 0.075, Math.PI), look.gold, [0, 0.9, 0]);
+  const star = Kit.add(door, Kit.starGeo(), COLORS.yellow, [0, 1.52, 0], [0, 0, 0], 0.5);
+  door.traverse((m) => { m.castShadow = false; m.receiveShadow = false; });
+  Kit.idle((t) => { star.rotation.y = t * 1.5; });
+
+  // ---------- The princess ----------
+  const hero = { part: plan.hero[0], cell: plan.hero[1], busy: false, node: princess(palace) };
+  hero.node.traverse((m) => { m.castShadow = false; m.receiveShadow = false; });
+  const live = parts.map(() => null); // Turned, unsnapped places while a part is being dragged
+  function heroSpot() {
+    const part = all[hero.part];
+    const c = part.cells[hero.cell];
+    let p = new T.Vector3(...c);
+    const node = live[hero.part];
+    if (node) p = p.applyMatrix4(node.matrix);
+    else p.set(...cubesOf(part, states[hero.part])[hero.cell]);
+    return [p.x - p.y, p.z - p.y];
+  }
+  const standStill = () => { hero.node.position.set(...spotPlace(...heroSpot())); };
+  hero.node.userData.body.rotation.y = Math.PI / 4;
+  let over = false;
+  let hints = 0;
+
+  // ---------- Golden parts ----------
+  const movers = [];
+  parts.forEach((part, p) => {
+    if (!part.kind) return;
+    const frame = Kit.group(palace); // Never moves: Kit's own dragging is undone on it
+    const node = Kit.group(frame);
+    const pivot = part.pivot || part.cells[0];
+    node.matrixAutoUpdate = false;
+    const inner = Kit.group(node);
+    part.cells.forEach((c) => block(inner, c, look.gold, 0xffffff));
+    if (part.kind === 'lift') {
+      // Arrows show it goes up and down
+      part.cells.forEach(([x, y, z]) => [[0, 0, 0.51, 0], [0.51, 0, 0, Math.PI / 2]].forEach(([dx, , dz, turn]) => [1, -1].forEach((s) => {
+        const a = Kit.add(inner, new T.CircleGeometry(0.17, 3, Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffffff }), [x + dx, y + s * 0.2, z + dz], [0, turn, 0]);
+        a.scale.y = s;
+        if (s < 0) a.material.side = T.DoubleSide;
+      })));
+    } else {
+      const wheel = part.kind === 'turn' ? [[Math.PI / 2, 0, 0], [0, 0, 0]] : part.axle === 'z' ? [[0, 0, 0], [0, 0, 0.56]] : [[0, Math.PI / 2, 0], [0.56, 0, 0]];
+      const at2 = pivot.map((v, k) => v + wheel[1][k]);
+      Kit.add(inner, Kit.ring(part.kind === 'turn' ? 0.78 : 0.3, 0.09), 0xffffff, at2, wheel[0]);
+      if (part.kind === 'tip') Kit.add(inner, Kit.ball(0.14), 0xffffff, at2);
+      else [0, 1, 2, 3].forEach((i) => Kit.add(inner, Kit.ball(0.15), 0xffffff, [pivot[0] + Math.cos(i * 1.571) * 0.78, pivot[1], pivot[2] + Math.sin(i * 1.571) * 0.78]));
+    }
+    inner.traverse((m) => { m.castShadow = false; m.receiveShadow = false; });
+    const mover = { part, p, node, v: states[p], pivot, frame, busy: false };
+    const axis = part.kind === 'turn' ? UP : part.axle === 'z' ? new T.Vector3(0, 0, 1) : new T.Vector3(1, 0, 0);
+    // v is the state as a number that may lie in between
+    mover.show = () => {
+      if (part.kind === 'lift') node.matrix.makeTranslation(0, mover.v, 0);
+      else {
+        node.matrix.makeTranslation(...pivot);
+        node.matrix.multiply(new T.Matrix4().makeRotationAxis(axis, (mover.v * Math.PI) / 2));
+        node.matrix.multiply(new T.Matrix4().makeTranslation(...pivot.map((n) => -n)));
+      }
+      node.matrixWorldNeedsUpdate = true;
+      if (hero.part === p && !hero.busy) { live[p] = node; standStill(); live[p] = null; }
+    };
+    mover.show();
+    movers.push(mover);
+    let from = null;
+    Kit.touch(frame, {
+      lift: 0,
+      grab: () => { active = mover; },
+      move: () => frame.position.set(0, 0, 0),
+      drag: () => { frame.position.set(0, 0, 0); letGo(mover); },
+      tap: (point) => tapMover(mover, point),
+    });
+  });
+  let active = null;
+  let hold = null;
+  // Where a part's middle is on the screen
+  const onScreen = (p) => { const v = new T.Vector3(...p); palace.localToWorld(v).project(Kit.camera); return [((v.x + 1) / 2) * window.innerWidth, ((1 - v.y) / 2) * window.innerHeight]; };
+  // She may only be carried by parts that stay level
+  const stuck = (mover) => over || hero.busy || mover.busy || (hero.part === mover.p && !canMoveWith(mover.part));
+  function setState(mover, s) {
+    const before = states[mover.p];
+    states[mover.p] = s;
+    const f = floorNow();
+    if (spotOf(f, hero.part, hero.cell) === null) { states[mover.p] = before; return false; }
+    return true;
+  }
+  async function settle(mover, target) {
+    mover.busy = true;
+    const goal2 = mover.part.kind === 'lift' ? Math.max(0, Math.min(mover.part.top, Math.round(target))) : Math.round(target);
+    const state = mover.part.kind === 'lift' ? goal2 : ((goal2 % 4) + 4) % 4;
+    const moved = state !== states[mover.p];
+    const ok = setState(mover, state);
+    let to = goal2;
+    if (!ok) {
+      Kit.sound('oops');
+      to = mover.part.kind === 'lift' ? states[mover.p] : goal2 + ((((states[mover.p] - state) % 4) + 6) % 4) - 2;
+    }
+    const step = { v: mover.v };
+    let going = true;
+    Kit.idle(() => { if (going) { mover.v = step.v; mover.show(); } });
+    await Kit.to(step, { v: to }, 90 + Math.abs(to - mover.v) * 260, 'both');
+    going = false;
+    mover.v = states[mover.p];
+    mover.show();
+    mover.busy = false;
+    if (ok && moved) {
+      const f = floorNow();
+      const link = walk(f, spotOf(f, hero.part, hero.cell), spotOf(f, ...plan.goal));
+      Kit.sound(link ? 'good' : 'place');
+      if (link) { Kit.hop(hero.node.userData.body, 0.4, 380); Kit.hop(star, 0.3, 380); Kit.say('The way is whole! Tap the door.', false); }
+    }
+  }
+  function letGo(mover) {
+    if (!hold || hold.mover !== mover) return;
+    hold = null;
+    settle(mover, mover.v);
+  }
+  function tapMover(mover, point) {
+    // On a part that carries, a tap brings her aboard first
+    if (mover.part.carry && hero.part !== mover.p) {
+      const local = palace.worldToLocal(point.clone());
+      const key = nearest(local.x - local.y + 0.5, local.z - local.y + 0.5, mover.p);
+      if (key !== null && walkTo(key)) return;
+    }
+    if (stuck(mover)) { Kit.sound('oops'); return; }
+    let next = mover.v + 1;
+    if (mover.part.kind === 'lift') {
+      mover.up = mover.v >= mover.part.top ? -1 : mover.v <= 0 ? 1 : mover.up || 1;
+      next = mover.v + mover.up;
+    }
+    Kit.sound('step');
+    settle(mover, next);
+  }
+  function nearest(u, v, onlyPart) {
+    let best = null;
+    floorNow().forEach((t, key) => {
+      const d = Math.hypot(t.u - u, t.v - v);
+      if ((onlyPart === undefined || t.p === onlyPart) && d < (onlyPart === undefined ? 1.6 : 9) && (!best || d < best.d)) best = { d, key };
+    });
+    return best ? best.key : null;
+  }
+  function walkTo(key) {
+    if (over || hero.busy || movers.some((m) => m.busy)) return true;
+    const f = floorNow();
+    const from = spotOf(f, hero.part, hero.cell);
+    let way = walk(f, from, key);
+    if (!way) return false;
+    stroll(way, f);
+    return true;
+  }
+  async function stroll(way, f) {
+    hero.busy = true;
+    for (const key of way) {
+      const t = f.get(key);
+      const [x, y, z] = spotPlace(t.u, t.v);
+      const [dx, dz] = [x - hero.node.position.x, z - hero.node.position.z];
+      hero.node.userData.body.rotation.y = Math.atan2(dx, dz);
+      Kit.sound('step');
+      Kit.hop(hero.node.userData.body, 0.13, 210);
+      await Kit.to(hero.node.position, { x, y, z }, 210, 'line');
+      [hero.part, hero.cell] = [t.p, t.c];
+    }
+    hero.node.userData.body.position.y = 0;
+    hero.busy = false;
+    if (hero.part === plan.goal[0] && hero.cell === plan.goal[1]) {
+      over = true;
+      Kit.sound('good');
+      hero.node.userData.body.rotation.y = Math.PI / 4;
+      await Kit.hop(hero.node.userData.body, 0.6, 450);
+      Kit.done(hints ? (hints < 3 ? 2 : 1) : 3);
+    }
+  }
+  const goEnd = () => { const f = floorNow(); const k = spotOf(f, ...plan.goal); return k !== null && walkTo(k); };
+  const angleTo = (event, mover) => { const [x, y] = onScreen(mover.pivot); return -Math.atan2(event.clientY - y, event.clientX - x); };
+  Kit.on({
+    down: (event) => {
+      hold = null;
+      if (active && !stuck(active)) hold = { mover: active, x: event.clientX, y: event.clientY, v: active.v, angle: angleTo(event, active) };
+      active = null;
+    },
+    move: (event) => {
+      if (!hold || Math.hypot(event.clientX - hold.x, event.clientY - hold.y) < 8) return;
+      const { mover } = hold;
+      if (mover.part.kind === 'lift') {
+        const [, a] = onScreen([0, 0, 0]);
+        const [, b] = onScreen([0, 1, 0]);
+        mover.v = Math.max(-0.15, Math.min(mover.part.top + 0.15, hold.v + (event.clientY - hold.y) / (b - a)));
+      } else {
+        const now = angleTo(event, mover);
+        let turn = now - hold.angle;
+        turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+        hold.angle = now;
+        mover.v += turn / (Math.PI / 2);
+      }
+      mover.show();
+    },
+    tap: (event) => {
+      if (over) return;
+      const p = Kit.pointOn(event, 'y', 0.5);
+      const local = palace.worldToLocal(p.clone());
+      const key = nearest(local.x, local.z);
+      if (key === null) return;
+      if (!walkTo(key)) {
+        Kit.sound('oops');
+        Kit.shake(hero.node.userData.body, 0.06);
+      }
+    },
+  });
+  // A hint does the next right thing
+  async function hint() {
+    if (over || hero.busy || movers.some((m) => m.busy)) return;
+    if (goEnd()) return;
+    const next = solve(all, states, [hero.part, hero.cell], plan.goal)?.[0];
+    if (!next) return;
+    hints += 1;
+    const f = floorNow();
+    const need = spotOf(f, ...next.stand);
+    if (next.stand[0] === next.part || hero.part === next.part) {
+      const way = walk(f, spotOf(f, hero.part, hero.cell), need);
+      if (way?.length) await stroll(way, f);
+    }
+    if (over) return;
+    const mover = movers.find((m) => m.p === next.part);
+    let to = next.state;
+    if (mover.part.kind !== 'lift') to = mover.v + ((next.state - states[next.part] + 4) % 4 === 1 ? 1 : -1);
+    Kit.sound('step');
+    await settle(mover, to);
+  }
+  standStill();
+  Kit.setTray(Kit.tools([['💡', 'Show me one step', hint]]));
+  const TELL = ['Turn the golden bridge, then tap the door!', 'The golden stone goes up and down.', 'Things far away can look close. Tip the golden bridge!', 'Step onto the golden part, then turn it. It carries you!'];
+  Kit.say(at ? 'Help the princess to the door!' : TELL[group]);
+  Kit.debug = { plan, states, hero, movers, hint, goEnd, settle, floorNow, over: () => over };
+}
+
+Kit.start({
+  title: 'Sky Palace', gesture: 'look', sky: PALETTES[0].sky,
+  groups: CHAPTERS.map((c) => ({ icon: c.icon, name: c.name, count: c.levels.length })),
+  start,
+});
+</script>
+</body>
+</html>

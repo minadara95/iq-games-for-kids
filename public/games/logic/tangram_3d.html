@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tangram 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// The seven tangram pieces make pictures. Put a piece where it belongs and it glows and stays.
+const { COLORS, world, T } = Kit;
+const [R2, H] = [Math.SQRT2, Math.SQRT1_2];
+
+// ---------- Pieces: small, middle and large triangle, square, and the slanted one ----------
+const SHAPES = {
+  S: [[0, 0], [1, 0], [0, 1]],
+  M: [[0, 0], [R2, 0], [0, R2]],
+  L: [[0, 0], [2, 0], [0, 2]],
+  Q: [[0, 0], [1, 0], [1, 1], [0, 1]],
+  P: [[0, 0], [1, 0], [2, 1], [1, 1]],
+};
+// After this many eighths of a turn the piece looks the same again
+const SAME = { S: 8, M: 8, L: 8, Q: 2, P: 4 };
+const mean = (points) => [0, 1].map((k) => points.reduce((sum, p) => sum + p[k], 0) / points.length);
+const spin = ([x, y], eighths) => { const a = (eighths * Math.PI) / 4; return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; };
+// The corners around the middle of the piece
+const centred = (type) => { const [cx, cy] = mean(SHAPES[type]); return SHAPES[type].map(([x, y]) => [x - cx, y - cy]); };
+const corners = ({ type, turn, flip, x, y }) => {
+  const list = centred(type).map((p) => spin([flip ? -p[0] : p[0], p[1]], turn)).map(([px, py]) => [px + x, py + y]);
+  return flip ? list.reverse() : list;
+};
+
+// ---------- Pictures: [piece, eighths of a turn, x and y of its first corner] ----------
+const HALF = [['M', 1, 0, -2], ['S', 4, -1, 0], ['Q', 0, -1, -1], ['S', 6, 0, 0], ['P', 0, 0, -1]];
+const HULL = HALF.slice(1);
+const PICTURES = {
+  hut: { name: 'a little house', pieces: [['L', 0, 0, 0], ['L', 4, 2, 2], ['M', 5, 1, 3]] },
+  fox: { name: 'a fox', pieces: [['L', 1, 0, 0], ['S', 0, -R2, R2], ['S', 2, R2, R2]] },
+  goldfish: { name: 'a little fish', pieces: [['L', 1, 0, -R2], ['L', 5, 0, R2], ['M', 7, R2, 0]] },
+  cone: { name: 'an ice cream', pieces: [['L', 1, 0, 0], ['M', 5, 0, R2 + 1], ['Q', 1, 0, R2 + 1]] },
+  bush: { name: 'a fir tree', pieces: [['M', 5, 0, 0], ['L', 5, 0, -1], ['Q', 0, -0.5, -2 - R2]] },
+  dinghy: { name: 'a little boat', pieces: [['S', 4, -0.5, 0], ['Q', 0, -0.5, -1], ['S', 6, 0.5, 0], ['M', 0, 0, 0]] },
+  moth: { name: 'a moth', pieces: [['L', 3, 0, 0], ['L', 7, 0, 0], ['M', 1, 0, 0], ['Q', 1, 0, -R2]] },
+  shuttle: { name: 'a little rocket', pieces: [['L', 0, 0, 1], ['L', 4, 2, 3], ['M', 5, 1, 4], ['S', 2, 0, 1], ['S', 0, 2, 1]] },
+  gift: { name: 'a square', tilt: 1, pieces: [['L', 0, 0, 0], ['L', 2, 0, 0], ...HALF] },
+  house: { name: 'a house', pieces: [['L', 0, 0, 0], ['L', 4, 2, 2], ['S', 2, 0, 2], ['S', 6, 0, 3], ['P', 0, 0, 2], ['M', 5, 2, 3], ['Q', 0, 1, 3]] },
+  boat: { name: 'a boat', pieces: [['L', 0, 0, 0], ['L', 2, 0, 0], ['M', 0, 0, 2], ...HULL] },
+  cat: { name: 'a cat', pieces: [['Q', 1, 0, -H], ['S', 7, 0, H], ['S', 3, 0, H], ['M', 5, 0, -H], ['L', 5, 0, -H - 1], ['L', 1, R2, -H - 1 - R2], ['P', 1, 2 * R2, -H - 1]] },
+  rocket: { name: 'a rocket', pieces: [['L', 0, 0, 1], ['L', 4, 2, 3], ['M', 5, 1, 4], ['S', 2, 0, 1], ['S', 0, 2, 1], ['Q', 1, 1, 1 - R2], ['P', 0, -1, 0]] },
+  tree: { name: 'a tree', pieces: [['P', 1, 0, 0], ['M', 5, 0, 0], ['L', 5, 0, -1], ['L', 5, 0, -1 - R2], ['Q', 0, -0.5, -2 - 2 * R2], ['S', 2, -0.5, -2 - 2 * R2], ['S', 0, 0.5, -2 - 2 * R2]] },
+  fish: { name: 'a fish', pieces: [['L', 1, 0, -R2], ['L', 5, 0, R2], ['M', 7, R2, 0], ['S', 1, H, H], ['S', 5, H, -H], ['Q', 0, R2 + 1, 0], ['P', 0, R2 + 1, -1]] },
+  butterfly: { name: 'a butterfly', pieces: [['L', 3, 0, 0], ['L', 7, 0, 0], ['M', 1, 0, 0], ['Q', 1, 0, -R2], ['S', 1, -H, 1], ['S', 1, H, 1], ['P', 5, 0, -R2]] },
+  rabbit: { name: 'a rabbit', pieces: [['Q', 0, 0, 0], ['S', 0, 0, 1], ['P', 2, 1, 1], ['L', 6, 0, 0], ['L', 2, 2, -2], ['M', 3, 3, -1], ['S', 7, 3, -1]] },
+  kite: { name: 'a kite', pieces: [['L', 1, 0, -R2], ['L', 5, 0, R2], ['M', 5, 0, -R2], ['Q', 1, 0, -1 - 2 * R2], ['S', 3, 0, -1 - 2 * R2], ['S', 7, 0, -1 - 2 * R2], ['P', 5, 0, -1 - 2 * R2]] },
+  swan: { name: 'a swan', pieces: [['L', 0, 0, 0], ['L', 1, 2, 0], ['P', 1, 0, 2], ['S', 7, -H, 2 + H], ['M', 5, 1 + R2, 1 + R2], ['Q', 0, -1, 0], ['S', 2, 0, 1]] },
+  tent: { name: 'a big tent', tilt: 1, pieces: [['L', 2, 2, -2], ['L', 4, 2, -2], ...HALF] },
+};
+const SMALL = ['hut', 'fox', 'goldfish', 'cone', 'bush', 'dinghy', 'moth', 'shuttle'];
+const BIG = Object.keys(PICTURES).filter((n) => !SMALL.includes(n));
+const GROUPS = [
+  { icon: '🔺', name: 'Little pictures', list: SMALL, lines: true },
+  { icon: '🧩', name: 'Seven pieces', list: BIG, lines: true },
+  { icon: '🌑', name: 'Only the shadow', list: BIG, lines: false },
+];
+function layOut(name) {
+  const { pieces, tilt = 0 } = PICTURES[name];
+  const list = pieces.map(([type, turn, x, y]) => {
+    const [cx, cy] = spin(mean(SHAPES[type]), turn);
+    const [px, py] = spin([x + cx, y + cy], tilt);
+    return { type, turn: (turn + tilt) % 8, flip: false, x: px, y: py };
+  });
+  const all = list.flatMap(corners);
+  const [x0, x1, y0, y1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  list.forEach((p) => { p.x -= (x0 + x1) / 2; p.y -= (y0 + y1) / 2; });
+  return { list, w: x1 - x0, h: y1 - y0 };
+}
+// Is a point inside a shape? `edge` above 0 leaves out a thin rim
+const inside = ([x, y], poly, edge = 0) => poly.every(([ax, ay], i) => {
+  const [bx, by] = poly[(i + 1) % poly.length];
+  return ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay) > edge;
+});
+
+// ---------- Drawing: pictures lie on the table, their up is away from the player ----------
+const PAINT = [COLORS.red, COLORS.blue, COLORS.yellow, COLORS.green, COLORS.orange, COLORS.purple, COLORS.pink];
+function slab(points, thick, bevel) {
+  const s = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
+  const g = new T.ExtrudeGeometry(s, { depth: thick, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 3 });
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+const shrink = (points, by) => { const m = mean(points); return points.map((p) => p.map((v, k) => m[k] + (v - m[k]) * by)); };
+
+function start(group, at, index) {
+  const { list: names, lines } = GROUPS[group];
+  const picture = PICTURES[names[at]];
+  const { list: goal, w, h } = layOut(names[at]);
+  const rng = Kit.random(index + 3);
+  const slots = goal.map((s) => ({ ...s, full: false }));
+  // ---------- Table ----------
+  const cell = goal.some((p) => p.type === 'L') ? 2.5 : 2;
+  const n = goal.length;
+  const ways = [];
+  for (let cols = 2; cols <= Math.min(5, n); cols++) {
+    const rows = Math.ceil(n / cols);
+    ways.push({ w: Math.max(w + 1, cols * cell), h: h + 1 + rows * cell, z: (rows * cell) / 2, spots: goal.map((_, i) => { const r = Math.floor(i / cols); const inRow = Math.min(cols, n - r * cols); return [((i % cols) - (inRow - 1) / 2) * cell, h / 2 + 0.5 + (r + 0.5) * cell]; }) });
+  }
+  const left = Math.ceil(n / 2);
+  for (let rows = 1; rows <= left; rows++) {
+    ways.push({ w: w + 0.8 + Math.ceil(left / rows) * cell * 2, h: Math.max(h + 0.8, rows * cell), z: 0, spots: goal.map((_, i) => { const [side, k, many] = i < left ? [-1, i, left] : [1, i - left, n - left]; const inCol = Math.min(rows, many - Math.floor(k / rows) * rows); return [side * (w / 2 + 0.4 + (Math.floor(k / rows) + 0.5) * cell), ((k % rows) - (inCol - 1) / 2) * cell]; }) });
+  }
+  const low = window.innerHeight <= 480;
+  const scale = (o) => Math.min((window.innerWidth - (low ? 80 : 0)) / o.w, (window.innerHeight - (low ? 90 : 180)) / o.h);
+  const way = ways.sort((p, q) => scale(q) - scale(p))[0];
+  const table = Kit.island(way.w + 0.9, way.h + 0.9, 0xfff0d6, 0xc98f5a);
+  table.position.z = way.z;
+  goal.forEach((p, i) => {
+    const base = Kit.add(world, slab(corners(p), 0.012, 0), 0x4b5a86, [0, 0.012, 0]);
+    base.castShadow = false;
+    if (lines) Kit.add(world, slab(shrink(corners(p), 0.92), 0.012, 0), 0x7f90bf, [0, 0.02 + i * 0.0001, 0]).castShadow = false;
+  });
+
+  // ---------- Pieces ----------
+  const order = rng.shuffle(goal.map((_, i) => i));
+  let over = false;
+  let busy = false;
+  let hints = 0;
+  let chosen = null;
+  const pieces = goal.map((p, i) => {
+    const away = 1 + rng.int(SAME[p.type] - 1);
+    const piece = { type: p.type, turn: (p.turn + away) % 8, flip: p.type === 'P' && !lines, x: 0, y: 0, out: false, done: false, rest: way.spots[order[i]], node: Kit.group(world), body: null };
+    piece.body = Kit.group(piece.node);
+    const block = Kit.add(piece.body, slab(centred(p.type), 0.16, 0.05), new T.MeshStandardMaterial({ color: PAINT[i], roughness: 0.5, emissive: PAINT[i], emissiveIntensity: 0 }), [0, 0.06, 0]);
+    piece.block = block;
+    const face = Kit.face(piece.node, 0, 0.36, 0.06, p.type === 'S' ? 0.62 : 0.85);
+    face.rotation.x = -1.1;
+    piece.node.position.set(piece.rest[0], 0.03, piece.rest[1]);
+    piece.x = piece.rest[0];
+    piece.y = -piece.rest[1];
+    piece.body.rotation.y = (piece.turn * Math.PI) / 4;
+    piece.body.scale.x = piece.flip ? -1 : 1;
+    Kit.grow(piece.node, 1, i * 50);
+    return piece;
+  });
+  const home = (piece) => {
+    piece.out = false;
+    [piece.x, piece.y] = [piece.rest[0], -piece.rest[1]];
+    return Kit.to(piece.node.position, { x: piece.rest[0], y: 0.03, z: piece.rest[1] }, 260);
+  };
+  const looksSame = (piece, slot) => piece.type === slot.type && (piece.turn - slot.turn + 8) % SAME[piece.type] === 0 && (piece.type !== 'P' || piece.flip === slot.flip);
+  async function lock(piece, slot) {
+    slot.full = true;
+    piece.done = true;
+    piece.out = true;
+    [piece.x, piece.y] = [slot.x, slot.y];
+    Kit.untouch(piece.node);
+    Kit.sound('good');
+    if (chosen === piece) choose(null);
+    piece.block.material.emissiveIntensity = 0.75;
+    await Kit.to(piece.node.position, { x: slot.x, y: 0.03, z: -slot.y }, 160);
+    if (pieces.every((p) => p.done)) win();
+    else Kit.to(piece.block.material, { emissiveIntensity: 0.12 }, 700);
+  }
+  // Another way to fill the same shadow is right too
+  const dots = [];
+  for (let x = -w / 2; x < w / 2; x += 0.17) for (let y = -h / 2; y < h / 2; y += 0.17) if (goal.some((p) => inside([x, y], corners(p), 0.05))) dots.push([x, y]);
+  function covered() {
+    const shapes = pieces.filter((p) => p.out).map(corners);
+    return dots.filter((d) => shapes.some((s) => inside(d, s, -0.02))).length / dots.length;
+  }
+  function settle(piece) {
+    const slot = slots.filter((s) => !s.full && looksSame(piece, s)).map((s) => ({ s, d: Math.hypot(s.x - piece.x, s.y - piece.y) })).sort((a, b) => a.d - b.d)[0];
+    if (slot && slot.d < 0.6) { lock(piece, slot.s); return; }
+    // Corners like to meet corners
+    const others = [...goal.flatMap(corners), ...pieces.filter((p) => p.out && p !== piece).flatMap(corners)];
+    let best = null;
+    corners(piece).forEach(([x, y]) => others.forEach(([u, v]) => { const d = Math.hypot(u - x, v - y); if (d < 0.28 && (!best || d < best.d)) best = { d, dx: u - x, dy: v - y }; }));
+    if (best) { piece.x += best.dx; piece.y += best.dy; }
+    piece.out = true;
+    Kit.sound('place');
+    Kit.to(piece.node.position, { x: piece.x, y: 0.03 + pieces.indexOf(piece) * 0.002, z: -piece.y }, 140);
+    if (covered() > 0.985) win();
+  }
+  async function win() {
+    if (over) return;
+    over = true;
+    pieces.forEach((p) => Kit.untouch(p.node));
+    choose(null);
+    Kit.say(`It's ${picture.name}!`, false);
+    await Kit.wait(200);
+    pieces.forEach((p, i) => { Kit.wait(i * 60).then(() => { Kit.sound('pop'); Kit.hop(p.node, 0.35, 420); }); Kit.to(p.block.material, { emissiveIntensity: 0.35 }, 500); });
+    await Kit.wait(1100);
+    Kit.done(hints ? (hints < 3 ? 2 : 1) : 3);
+  }
+  let halo = null;
+  function choose(piece) {
+    halo?.parent?.remove(halo);
+    chosen = piece;
+    if (piece) {
+      halo = Kit.add(piece.node, Kit.ring(piece.type === 'L' ? 1.15 : 0.85, 0.035), 0xffffff, [0, 0.03, 0], [Math.PI / 2, 0, 0]);
+      halo.castShadow = false;
+    }
+  }
+  async function turn(piece) {
+    if (!piece || piece.done || over || busy) return;
+    busy = true;
+    choose(piece);
+    piece.turn = (piece.turn + 1) % 8;
+    Kit.sound('tap');
+    await Kit.to(piece.body.rotation, { y: piece.body.rotation.y + Math.PI / 4 }, 150, 'both');
+    busy = false;
+    if (piece.out) settle(piece);
+  }
+  async function flip(piece) {
+    if (!piece || piece.done || over || busy) return;
+    busy = true;
+    // Seen from above, a flip also mirrors the turn; the body is scaled before it turns, so only the scale changes
+    piece.flip = !piece.flip;
+    Kit.sound('tap');
+    await Kit.to(piece.body.scale, { x: piece.flip ? -1 : 1 }, 220, 'both');
+    // A flipped triangle or square is the same piece turned
+    if (piece.type !== 'P') {
+      piece.flip = false;
+      piece.body.scale.x = 1;
+      if (piece.type !== 'Q') { piece.turn = (piece.turn + 2) % 8; }
+      piece.body.rotation.y = (piece.turn * Math.PI) / 4;
+    }
+    busy = false;
+    if (piece.out) settle(piece);
+  }
+  pieces.forEach((piece) => {
+    let grip = null;
+    let from = null;
+    Kit.touch(piece.node, {
+      lift: 0.3,
+      grab: () => { grip = null; from = piece.node.position.clone(); },
+      move: (p) => {
+        if (over) return;
+        if (!grip) { grip = [p.x - from.x, p.z - from.z]; choose(piece); piece.out = false; }
+        piece.node.position.set(p.x - grip[0], 0.42, p.z - grip[1]);
+      },
+      drag: (p, before, cancelled) => {
+        if (over || piece.done) return;
+        const { x, z } = piece.node.position;
+        if (cancelled || Math.abs(x) > w / 2 + 0.5 || Math.abs(z) > h / 2 + 0.4) { home(piece); return; }
+        [piece.x, piece.y] = [x, -z];
+        settle(piece);
+      },
+      tap: () => turn(piece),
+    }, piece.type === 'S' ? 0.62 : 0.72);
+  });
+  function hint() {
+    if (over || busy) return;
+    const piece = pieces.find((p) => !p.done);
+    const slot = slots.find((s) => !s.full && s.type === piece?.type);
+    if (!slot) return;
+    hints += 1;
+    pieces.forEach((p) => { if (p.out && !p.done) home(p); });
+    piece.turn = slot.turn;
+    piece.flip = slot.flip;
+    piece.body.rotation.y = (slot.turn * Math.PI) / 4;
+    piece.body.scale.x = 1;
+    lock(piece, slot);
+  }
+  const buttons = [['🔄', 'Turn', () => turn(chosen)], ['💡', 'Put one piece in', hint]];
+  if (group) buttons.splice(1, 0, ['↔️', 'Flip over', () => flip(chosen)]);
+  Kit.setTray(Kit.tools(buttons));
+  Kit.view(way.w + 1, way.h * 0.96 + 0.8, [0, 0, way.z], 1.22);
+  Kit.say(index === 0 ? 'Make the picture! Drag a piece onto the shadow. Tap a piece to turn it.' : `Can you make ${picture.name}?`);
+  Kit.debug = { pieces, slots, settle, turn, hint, covered, looksSame };
+}
+
+Kit.start({
+  title: 'Tangram', gesture: 'drag', sky: ['#ffb7a1', '#fff3d9'],
+  groups: GROUPS.map((g) => ({ icon: g.icon, name: g.name, count: g.list.length })),
+  start,
+});
+</script>
+</body>
+</html>

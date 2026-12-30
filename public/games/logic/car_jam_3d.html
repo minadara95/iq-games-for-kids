@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Car Jam 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// A crowded car park: every car only drives along its own wheels. Clear the way for the red one.
+const { COLORS, world, T } = Kit;
+const SIZE = 6;
+const ROW = 2; // The red car's row; the gate is at its right end
+
+// Boards made by a solver, easiest first; the number is the fewest moves. A is the red car
+const BOARDS = [
+  '...CC........AA....DD...B.....B.....', // 1
+  '..BBB......C..AA.C..........DD......', // 2
+  '.BBB..........AA.C.....C...DD.......', // 2
+  '...BBB.....CAA...C..........DD......', // 3
+  '.GGG....FEE.AAF....BBD.....D....CCC.', // 3
+  'DDHHH.II..FF.AA.EJ.CGGEJ.C.BB..C....', // 4
+  '.....D.....D.AAB.D.CCB.....B....EE..', // 4
+  '..E.GG..EDDDAAEB.....BII.H.....HCCFF', // 5
+  '....HH.BBBFDAAI.FD.CIEED.C.....GG...', // 5
+  'DD.HHHIIFFEJ.CAAEJ.C.GG..C.BB.......', // 5
+  '..GG..DDDB..AAEB....EII..HE....HCCFF', // 6
+  '...HHDBBB.FDAAI.FD..IEE..C.....C..GG', // 6
+  '...GEE...G.J.AAHFJBB.HF.III..C...DDC', // 7
+  '.....D.....D...AAD...BCC...B.....BEE', // 7
+  '...GEE...G.J.AAHFJBB.HF..III.C...DDC', // 8
+  '..FEEE..F.C...AAC..BBBG.....G....DD.', // 8
+  '.KK.....CIIFAACE.FJJBEDD..BH...GGH..', // 9
+  '..F...GGF.IIAAF...E.JJDDECCC.B.HHH.B', // 9
+  '..CKK...CIIF.AAE.FJJBEDD..BH...GGH..', // 10
+  'BKKC..B.ECHHD.EAAGD..JJG..F..I..F..I', // 10
+  '...KFF...KJI.AAHJIEE.HBB..DCCG..D..G', // 11
+  'CC.......K.FAA.K.FEEGG.FIHHDDDI.JJBB', // 11
+  '...KFF...KJI.AAHJI.EEHBB..DCCG..D..G', // 12
+  '...CCF...K.FAA.K.FEE..GGIHHDDDI.JJBB', // 12
+  '.C.....CEEKBAAH.KBJ.HFD.J.IFDGJ.I..G', // 13
+  'D..GGCD...ICH.AAICH.FEBB..FEJJ...E..', // 13
+  '.C..K..CEEKBAAHFDBJ.HFDGJ.I..GJ.I...', // 14
+  '..IECCJJIEBK.AAEBKHHH.BG..D..G..D.FF', // 18
+  '..IECCJJIE.K.AAEBK.HHHBG..D.BG..D.FF', // 19
+  '.D.K...D.KJJG.AABEGFFFBE..CHHI..C..I', // 20
+  'KIIDD.K.JHHHAAJ...BB..CE.GGGCE.FF.C.', // 21
+  'K.IIDDK.JHHHAAJ.C...BBCEGGG.CE.FF...', // 22
+];
+
+// ---------- Rules ----------
+function read(board) {
+  return [...new Set(board.replace(/\./g, ''))].sort().map((name) => {
+    const cells = [...board].map((c, i) => (c === name ? i : -1)).filter((i) => i >= 0);
+    const flat = cells[1] - cells[0] === 1;
+    return { flat, line: flat ? Math.floor(cells[0] / SIZE) : cells[0] % SIZE, long: cells.length, at: flat ? cells[0] % SIZE : Math.floor(cells[0] / SIZE) };
+  });
+}
+// How far a car can go back and forth
+function reach(cars, spots, i) {
+  const taken = new Set();
+  cars.forEach((c, k) => {
+    if (k !== i) for (let n = 0; n < c.long; n++) taken.add(c.flat ? c.line * SIZE + spots[k] + n : (spots[k] + n) * SIZE + c.line);
+  });
+  const { flat, line, long } = cars[i];
+  const free = (p) => p >= 0 && p < SIZE && !taken.has(flat ? line * SIZE + p : p * SIZE + line);
+  let [low, high] = [spots[i], spots[i]];
+  while (free(low - 1)) low -= 1;
+  while (free(high + long)) high += 1;
+  return [low, high];
+}
+// The shortest list of [car, place] moves
+function solve(cars, spots) {
+  const seen = new Map([[spots.join(), null]]);
+  const queue = [spots];
+  for (let head = 0; head < queue.length; head++) {
+    const now = queue[head];
+    if (now[0] === SIZE - cars[0].long) {
+      const moves = [];
+      for (let step = seen.get(now.join()); step; step = seen.get(step.from.join())) moves.unshift(step.move);
+      return moves;
+    }
+    cars.forEach((c, i) => {
+      const [low, high] = reach(cars, now, i);
+      for (let p = low; p <= high; p++) {
+        const next = [...now];
+        next[i] = p;
+        if (seen.has(next.join())) continue;
+        seen.set(next.join(), { from: now, move: [i, p] });
+        queue.push(next);
+      }
+    });
+  }
+  return null;
+}
+
+// ---------- Cars ----------
+const PAINT = [COLORS.blue, COLORS.yellow, COLORS.green, COLORS.purple, COLORS.orange, COLORS.pink, 0x5fd6d0, 0xb98a5e, 0x8fb3ff, 0xc6e05a, 0xd8a7ff, 0xffb38a];
+function vehicle(car, i) {
+  const g = Kit.group(world);
+  const body = Kit.group(g);
+  if (!car.flat) body.rotation.y = -Math.PI / 2;
+  const color = i ? PAINT[(i - 1) % PAINT.length] : COLORS.red;
+  const long = car.long - 0.18;
+  Kit.add(body, Kit.box(long, 0.34, 0.76, 0.1), color, [0, 0.33, 0]);
+  if (car.long === 3) {
+    Kit.add(body, Kit.box(1.75, 0.62, 0.74, 0.08), 0xffffff, [-0.42, 0.72, 0]);
+    Kit.add(body, Kit.box(1.5, 0.14, 0.78, 0.04), color, [-0.42, 0.72, 0]);
+    Kit.add(body, Kit.box(0.66, 0.5, 0.7, 0.1), color, [0.95, 0.66, 0]);
+  } else {
+    Kit.add(body, Kit.box(0.95, 0.36, 0.64, 0.12), 0xc6eeff, [-0.12, 0.62, 0]);
+    Kit.add(body, Kit.box(0.72, 0.1, 0.6, 0.04), color, [-0.12, 0.82, 0]);
+  }
+  const front = long / 2;
+  [-1, 1].forEach((side) => {
+    [-1, 1].forEach((end) => {
+      Kit.add(body, Kit.tube(0.19, 0.19, 0.14), 0x28324b, [end * (front - 0.36), 0.19, side * 0.35], [Math.PI / 2, 0, 0]);
+      Kit.add(body, Kit.tube(0.09, 0.09, 0.16), 0xffffff, [end * (front - 0.36), 0.19, side * 0.35], [Math.PI / 2, 0, 0]);
+    });
+    // Headlights are eyes
+    Kit.add(body, Kit.ball(0.12), 0xffffff, [front - 0.1, 0.5, side * 0.2]);
+    Kit.add(body, Kit.ball(0.06), Kit.INK, [front - 0.01, 0.51, side * 0.2]);
+  });
+  if (!i) {
+    const cat = Kit.toy('cat', undefined, body);
+    cat.scale.setScalar(0.55);
+    cat.position.set(-0.12, 0.72, 0);
+    cat.rotation.y = 0.5;
+  }
+  return g;
+}
+const middle = (car, at) => {
+  const along = at + car.long / 2 - SIZE / 2;
+  const across = car.line + 0.5 - SIZE / 2;
+  return car.flat ? [along, across] : [across, along];
+};
+
+function park(group, at, index) {
+  const cars = read(BOARDS[index]);
+  let spots = cars.map((c) => c.at);
+  const best = solve(cars, spots).length;
+  const past = [];
+  let moves = 0;
+  let hints = 0;
+  let busy = false;
+  let over = false;
+  // ---------- The car park ----------
+  const land = Kit.island(9.2, 7.6, 0x8fdc7c);
+  land.position.x = 0.7;
+  Kit.add(world, Kit.box(6.3, 0.1, 6.3, 0.04), 0x5d6d8c, [0, 0.02, 0]);
+  Kit.add(world, Kit.box(2.2, 0.1, 1.04, 0.04), 0x5d6d8c, [4.1, 0.02, ROW - 2.5]);
+  for (let i = 0; i < SIZE * SIZE; i++) Kit.add(world, Kit.box(0.92, 0.03, 0.92, 0.012), 0x71819f, [(i % SIZE) - 2.5, 0.075, Math.floor(i / SIZE) - 2.5]).castShadow = false;
+  const wall = (w, d, x, z) => Kit.add(world, Kit.box(w, 0.42, d, 0.07), 0xffe9c4, [x, 0.22, z]);
+  wall(6.7, 0.2, 0, -3.25);
+  wall(6.7, 0.2, 0, 3.25);
+  wall(0.2, 6.3, -3.25, 0);
+  wall(0.2, ROW, 3.25, ROW / 2 - 3.1);
+  wall(0.2, 5 - ROW - 0.1, 3.25, ROW + (5 - ROW) / 2 - 1.95);
+  for (let i = 0; i < 3; i++) Kit.add(world, Kit.cone(0.2, 0.05, 3), COLORS.yellow, [3.5 + i * 0.5, 0.09, ROW - 2.5], [0, Math.PI / 2, 0]).castShadow = false;
+  const house = Kit.toy('house', undefined, world);
+  house.position.set(4.75, 0, ROW - 3.75);
+  house.scale.setScalar(1.3);
+  Kit.toy('tree', undefined, world).position.set(4.6, 0, 2.4);
+  Kit.toy('flower', undefined, world).position.set(3.9, 0, 2.9);
+
+  const nodes = cars.map((car, i) => {
+    const g = vehicle(car, i);
+    const [x, z] = middle(car, spots[i]);
+    g.position.set(x, 0.08, z);
+    Kit.grow(g, 1, i * 40);
+    let grip = null;
+    let span = null;
+    Kit.touch(g, {
+      lift: 0,
+      grab: () => { grip = null; },
+      move: (p) => {
+        const axis = car.flat ? 'x' : 'z';
+        const [homeX, homeZ] = middle(car, spots[i]);
+        const home = car.flat ? homeX : homeZ;
+        if (grip === null) {
+          grip = p[axis] - home;
+          span = busy || over ? [spots[i], spots[i]] : reach(cars, spots, i);
+          // The red car may roll out of the gate
+          if (!i && span[1] === SIZE - car.long) span[1] += 0.9;
+        }
+        const wish = p[axis] - grip - home + spots[i];
+        const now = Math.max(span[0], Math.min(span[1], wish));
+        const [px, pz] = middle(car, now);
+        g.position.set(px, 0.08, pz);
+        g.userData.now = now;
+      },
+      drag: () => {
+        if (busy || over || grip === null) { put(i); return; }
+        go(i, Math.min(SIZE - car.long, Math.round(g.userData.now)));
+      },
+      // A tap drives as far as it can when there is only one way to go
+      tap: () => {
+        if (busy || over) return;
+        const [low, high] = reach(cars, spots, i);
+        if (low === high) { Kit.sound('oops'); Kit.shake(g, 0.05).then(() => put(i)); return; }
+        go(i, high === spots[i] ? low : low === spots[i] ? high : spots[i] + 1);
+      },
+    });
+    return g;
+  });
+  function put(i, ms = 140) {
+    const [x, z] = middle(cars[i], spots[i]);
+    return Kit.to(nodes[i].position, { x, y: 0.08, z }, ms);
+  }
+  const count = Kit.el('<div class="kit-level" role="status"></div>');
+  const show = () => {
+    count.textContent = `🚗 ${moves} / ${best}`;
+    count.setAttribute('aria-label', `${moves} moves. The fewest is ${best}`);
+  };
+  async function go(i, to) {
+    if (to === spots[i]) { put(i); return; }
+    past.push(spots);
+    spots = spots.map((p, k) => (k === i ? to : p));
+    moves += 1;
+    show();
+    Kit.sound('step');
+    if (!i && to === SIZE - cars[0].long) {
+      over = true;
+      await put(0);
+      Kit.sound('good');
+      await Kit.to(nodes[0].position, { x: 4.4 }, 650, 'both');
+      await Kit.hop(nodes[0], 0.4, 380);
+      Kit.done(hints ? (hints < 3 ? 2 : 1) : moves <= best + Math.max(1, Math.floor(best / 4)) ? 3 : moves <= best * 2 + 2 ? 2 : 1);
+      return;
+    }
+    await put(i);
+  }
+  async function hint() {
+    if (busy || over) return;
+    busy = true;
+    hints += 1;
+    const [i, to] = solve(cars, spots)[0];
+    await Kit.hop(nodes[i], 0.3, 260);
+    busy = false;
+    go(i, to);
+  }
+  const undo = () => {
+    if (over || !past.length) return;
+    const before = past.pop();
+    const i = spots.findIndex((p, k) => p !== before[k]);
+    spots = before;
+    moves -= 1;
+    show();
+    Kit.sound('tap');
+    put(i);
+  };
+  show();
+  Kit.setTray(Kit.tools([['↩️', 'Undo', undo], ['💡', 'Show me one move', hint]]));
+  Kit.view(8.6, 7.2, [0.6, 0, 0.1], 1.02);
+  document.querySelector('.kit-tray .kit-tools').prepend(count);
+  Kit.refit();
+  Kit.say(index ? 'Clear the way for the red car!' : 'The red car wants to go home. Slide the others out of the way!');
+  Kit.debug = { best, solution: () => solve(cars, spots), go, nodes, spots: () => spots };
+}
+
+Kit.start({
+  title: 'Car Jam', gesture: 'drag', sky: ['#7fd0ff', '#fff1cf'],
+  groups: [{ icon: '🚗', name: 'Easy', count: 10 }, { icon: '🚚', name: 'Tricky', count: 10 }, { icon: '🏆', name: 'Expert', count: BOARDS.length - 20 }],
+  start: park,
+});
+</script>
+</body>
+</html>

@@ -67,6 +67,12 @@ window.Kit = (() => {
     framing = { w, h, center, pitch };
     refit();
   }
+  // A very long lens makes an almost flat picture, for games where near and far may touch
+  function lens(fov) {
+    camera.fov = fov;
+    [camera.near, camera.far] = fov < 10 ? [300, 30000] : [0.1, 400];
+    refit();
+  }
   function refit() {
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -95,7 +101,8 @@ window.Kit = (() => {
     sun.target.position.set(x, y, z);
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.1, far: reach * 5 });
     sun.shadow.camera.updateProjectionMatrix();
-    backdrop.position.set(x, y, z);
+    const behind = camera.fov < 10 ? 60 : 0; // With a flat picture the clouds must stay well behind
+    backdrop.position.set(x, y - Math.sin(pitch) * behind, z - Math.cos(pitch) * behind);
     backdrop.scale.setScalar(Math.max(w, h) / 8);
   }
 
@@ -496,14 +503,18 @@ window.Kit = (() => {
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!held || held.id !== event.pointerId) return;
-    if (Math.hypot(event.clientX - held.x, event.clientY - held.y) > 12) held.moved = true;
+    const first = !held.moved && Math.hypot(event.clientX - held.x, event.clientY - held.y) > 12;
+    if (first) held.moved = true;
     const t = held.hit?.t;
     if (t?.drag && held.moved) {
       const axis = t.axis || 'y';
-      const p = pointOn(event, axis, axis === 'y' ? held.home.y + held.lift : held.home.z + held.lift);
-      if (p) {
-        t.object.position.copy(p);
-        t.move?.(p);
+      // Start from where the finger went down, so a fast drag does not leave the toy behind
+      for (const at of first ? [{ clientX: held.x, clientY: held.y }, event] : [event]) {
+        const p = pointOn(at, axis, axis === 'y' ? held.home.y + held.lift : held.home.z + held.lift);
+        if (p) {
+          t.object.position.copy(p);
+          t.move?.(p);
+        }
       }
     }
     handlers.move?.(event);
@@ -1081,7 +1092,7 @@ window.Kit = (() => {
   }
 
   const api = {
-    T, COLORS, INK, KINDS, TOYS, DIRS, world, random, view, refit, sky, to, wait, idle, grow, hop, shake, clear,
+    T, COLORS, INK, KINDS, TOYS, DIRS, world, camera, random, view, lens, refit, sky, to, wait, idle, grow, hop, shake, clear,
     mat, ball, tube, cone, ring, box, starGeo, heartGeo, group, add, label, face, toy, shadowOf, chessman, island,
     touch, untouch, pointOn, on, sound, say, el, button, tools, setTray, coder, choose, maze,
     start, play, stage: emptyStage, done, party, endCard, showMap, showCover, closeCover, starsFor, debug: {},

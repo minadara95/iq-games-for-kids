@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Bead Tray 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Pieces made of joined beads fill a tray exactly. Tap turns a piece, dragging carries it.
+const { COLORS, world, T } = Kit;
+const PAINT = [COLORS.red, COLORS.blue, COLORS.yellow, COLORS.green, COLORS.purple, COLORS.orange, COLORS.pink, 0x5fd6d0, 0x9a5b2e, 0xc6e05a, 0x8fa4c8, 0xf4f1ff];
+
+// ---------- Levels ----------
+// [columns, rows, pieces already in place, may need flipping]
+const GROUPS = [
+  { icon: '🟡', name: 'Start', levels: [[3, 2, 0], [3, 3, 1], [3, 3, 0], [4, 3, 1], [4, 3, 0], [4, 3, 0], [4, 4, 1], [4, 4, 0]] },
+  { icon: '🔵', name: 'Bigger trays', levels: [[5, 4, 2], [5, 4, 1], [5, 4, 0], [5, 5, 2], [5, 5, 2], [5, 5, 1], [5, 5, 1], [5, 5, 0]] },
+  { icon: '🔄', name: 'Flip it', levels: [[4, 4, 1, 1], [5, 4, 1, 1], [5, 4, 0, 1], [5, 5, 2, 1], [5, 5, 1, 1], [6, 5, 2, 1], [6, 5, 2, 1], [6, 5, 1, 1]] },
+  { icon: '🏆', name: 'Expert', levels: [[7, 5, 3, 1], [7, 5, 3, 1], [7, 5, 2, 1], [7, 5, 2, 1], [8, 5, 3, 1], [8, 5, 3, 1], [8, 5, 2, 1], [8, 5, 2, 1]] },
+];
+const tidy = (cells) => {
+  const [x, y] = [Math.min(...cells.map((c) => c[0])), Math.min(...cells.map((c) => c[1]))];
+  return cells.map((c) => [c[0] - x, c[1] - y]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+};
+const turn = (cells) => tidy(cells.map(([x, y]) => [-y, x]));
+const flip = (cells) => tidy(cells.map(([x, y]) => [-x, y]));
+const name = (cells) => tidy(cells).join(';');
+const turns = (cells) => [cells, turn(cells), turn(turn(cells)), turn(turn(turn(cells)))];
+const family = (cells) => [...turns(cells), ...turns(flip(cells))].map(name).sort()[0];
+
+// Cuts the tray into joined pieces of 2 to 5 beads, no two the same
+function makeLevel([w, h, given, mirror], seed) {
+  for (let attempt = 0; attempt < 5000; attempt++) {
+    const rng = Kit.random(seed * 7001 + attempt);
+    const owner = Array(w * h).fill(-1);
+    const pieces = [];
+    const near = (i) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [(i % w) + dx, Math.floor(i / w) + dy])
+      .filter(([x, y]) => x >= 0 && y >= 0 && x < w && y < h).map(([x, y]) => y * w + x);
+    const free = () => owner.map((o, i) => (o < 0 ? i : -1)).filter((i) => i >= 0);
+    let good = true;
+    while (good && free().length) {
+      // Begin in the tightest corner so nothing gets stranded
+      const start = free().sort((a, b) => near(a).filter((n) => owner[n] < 0).length - near(b).filter((n) => owner[n] < 0).length)[0];
+      const want = w * h <= 9 ? 2 + rng.int(3) : 3 + rng.int(3);
+      const mine = [start];
+      owner[start] = pieces.length;
+      while (mine.length < want) {
+        const next = [...new Set(mine.flatMap(near))].filter((n) => owner[n] < 0);
+        if (!next.length) break;
+        const cell = rng.pick(next);
+        owner[cell] = pieces.length;
+        mine.push(cell);
+      }
+      if (mine.length < 2) good = false;
+      pieces.push(mine.map((i) => [i % w, Math.floor(i / w)]));
+    }
+    const kinds = new Set(pieces.map(family));
+    if (!good || kinds.size !== pieces.length || pieces.length < 2 || pieces.length > 9) continue;
+    if (w * h > 9 && pieces.some((p) => p.length < 3)) continue;
+    const list = pieces.map((cells) => ({ cells: tidy(cells), at: [Math.min(...cells.map((c) => c[0])), Math.min(...cells.map((c) => c[1]))] }));
+    const order = rng.shuffle(list.map((_, i) => i));
+    let turnedOver = 0;
+    list.forEach((p, i) => {
+      p.given = order.indexOf(i) < given;
+      let now = turns(p.cells)[rng.int(4)];
+      const handed = !turns(p.cells).map(name).includes(name(flip(p.cells)));
+      if (mirror && handed && !p.given && rng.next() < 0.6) { now = flip(now); turnedOver += 1; }
+      p.shape = p.given ? p.cells : now;
+    });
+    if (mirror && !turnedOver) continue;
+    return { w, h, list };
+  }
+  throw new Error('No tray');
+}
+
+function start(group, at, index) {
+  const { w, h, list } = makeLevel(GROUPS[group].levels[at], index + 1);
+  // ---------- Where the tray and the waiting pieces go ----------
+  const loose = list.filter((p) => !p.given);
+  // Tries the pieces beside and below the tray, and keeps whatever shows them biggest
+  const room = Math.max(...loose.map((p) => Math.max(...p.shape.flat()) + 1)) + 0.35;
+  const ways = [];
+  for (let cols = 2; cols <= Math.min(5, loose.length); cols++) {
+    const rows = Math.ceil(loose.length / cols);
+    ways.push({
+      boxW: Math.max(w + 1.2, cols * room), boxH: h + 1.4 + rows * room, centerZ: (rows * room + 0.4) / 2,
+      spots: loose.map((_, i) => { const r = Math.floor(i / cols); const n = Math.min(cols, loose.length - r * cols); return [((i % cols) - (n - 1) / 2) * room, h / 2 + 0.9 + (r + 0.5) * room]; }),
+    });
+  }
+  const left = Math.ceil(loose.length / 2);
+  for (let rows = 1; rows <= left; rows++) {
+    const spots = loose.map((_, i) => {
+      const [side, k, n] = i < left ? [-1, i, left] : [1, i - left, loose.length - left];
+      const inside = Math.min(rows, n - Math.floor(k / rows) * rows);
+      return [side * (w / 2 + 0.7 + (Math.floor(k / rows) + 0.5) * room), ((k % rows) - (inside - 1) / 2) * room];
+    });
+    ways.push({ spots, boxW: w + 1.4 + Math.ceil(left / rows) * room * 2, boxH: Math.max(h + 1.2, rows * room), centerZ: 0 });
+  }
+  const wideScreen = window.innerHeight <= 480;
+  const scale = (o) => Math.min((window.innerWidth - (wideScreen ? 80 : 0)) / o.boxW, (window.innerHeight - (wideScreen ? 90 : 180)) / o.boxH);
+  const { spots, boxW, boxH, centerZ } = ways.sort((p, q) => scale(q) - scale(p))[0];
+  const table = Kit.island(boxW + 0.8, boxH + 0.8, 0xffdca8, 0xc98f5a);
+  table.position.set(0, -0.02, centerZ);
+  // ---------- The tray ----------
+  Kit.add(world, Kit.box(w + 0.7, 0.3, h + 0.7, 0.12), 0x35507f, [0, 0.1, 0]);
+  const cellAt = (x, y) => [x - (w - 1) / 2, y - (h - 1) / 2];
+  for (let i = 0; i < w * h; i++) {
+    const [x, z] = cellAt(i % w, Math.floor(i / w));
+    Kit.add(world, Kit.tube(0.4, 0.34, 0.06, 24), 0x203863, [x, 0.235, z]).castShadow = false;
+  }
+  const board = Array(w * h).fill(null);
+  let busy = false;
+  let over = false;
+  let hints = 0;
+  let chosen = null;
+
+  const nodes = list.map((p, i) => {
+    const g = Kit.group(world);
+    const spin = Kit.group(g);
+    const mark = Kit.group(g);
+    const piece = { ...p, id: i, g, spin, mark, placed: null, rest: null };
+    drawPiece(piece);
+    return piece;
+  });
+  // Beads sit around the middle of the piece, so it turns on the spot
+  function size(shape) { return [Math.max(...shape.map((c) => c[0])) + 1, Math.max(...shape.map((c) => c[1])) + 1]; }
+  function drawPiece(piece) {
+    const { spin, shape, id } = piece;
+    while (spin.children.length) spin.remove(spin.children[0]);
+    const color = PAINT[id % PAINT.length];
+    const [pw, ph] = size(shape);
+    const spot = ([x, y]) => [x - (pw - 1) / 2, y - (ph - 1) / 2];
+    shape.forEach((c, k) => {
+      const [x, z] = spot(c);
+      Kit.add(spin, Kit.ball(0.44), color, [x, 0.42, z]);
+      shape.slice(k + 1).forEach((d) => {
+        if (Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) !== 1) return;
+        const [u, v] = spot(d);
+        Kit.add(spin, Kit.tube(0.2, 0.2, 0.9), color, [(x + u) / 2, 0.42, (z + v) / 2], c[0] !== d[0] ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]);
+      });
+    });
+    const [fx, fz] = spot(shape[0]);
+    const face = Kit.face(spin, fx, 0.66, fz + 0.3, 0.85);
+    face.rotation.x = -0.75;
+  }
+  const lay = (piece, [x, z], y = 0.02, ms = 220) => Kit.to(piece.g.position, { x, y, z }, ms);
+  const traySpot = (piece, [cx, cy], shape = piece.shape) => {
+    const [pw, ph] = size(shape);
+    const [x, z] = cellAt(cx, cy);
+    return [x + (pw - 1) / 2, z + (ph - 1) / 2];
+  };
+  const cells = (shape, [cx, cy]) => shape.map(([x, y]) => [x + cx, y + cy]);
+  const fits = (piece, shape, at2) => cells(shape, at2).every(([x, y]) => x >= 0 && y >= 0 && x < w && y < h && (board[y * w + x] === null || board[y * w + x] === piece.id));
+  function lift(piece) {
+    board.forEach((id, i) => { if (id === piece.id) board[i] = null; });
+    piece.placed = null;
+  }
+  function put(piece, at2) {
+    lift(piece);
+    cells(piece.shape, at2).forEach(([x, y]) => { board[y * w + x] = piece.id; });
+    piece.placed = at2;
+    Kit.sound('place');
+    lay(piece, traySpot(piece, at2), 0.12, 140);
+    if (board.every((b) => b !== null)) win();
+  }
+  const home = (piece) => { lift(piece); piece.rest = spots[loose.findIndex((q) => q === list[piece.id])]; return lay(piece, piece.rest); };
+  async function win() {
+    over = true;
+    nodes.forEach((n) => Kit.untouch(n.g));
+    Kit.sound('good');
+    await Kit.wait(260);
+    for (const n of nodes) { Kit.hop(n.g, 0.5, 340); Kit.sound('pop'); await Kit.wait(70); }
+    await Kit.wait(300);
+    Kit.done(hints ? (hints < 3 ? 2 : 1) : 3);
+  }
+  function choose(piece) {
+    chosen = piece;
+    nodes.forEach((n) => { while (n.mark.children.length) n.mark.remove(n.mark.children[0]); });
+    if (piece && !piece.placed) Kit.add(piece.mark, Kit.ring(0.62, 0.05), 0xffffff, [0, 0.06, 0], [Math.PI / 2, 0, 0]).castShadow = false;
+  }
+  // Turning in the tray takes the piece out when it no longer fits there
+  async function change(piece, how) {
+    if (busy || over || !piece || piece.given) return;
+    busy = true;
+    Kit.sound('tap');
+    const next = how(piece.shape);
+    if (how === turn) await Kit.to(piece.spin.rotation, { y: -Math.PI / 2 }, 180, 'both');
+    else await Kit.to(piece.spin.scale, { x: -1 }, 220, 'both');
+    piece.spin.rotation.y = 0;
+    piece.spin.scale.x = 1;
+    piece.shape = next;
+    drawPiece(piece);
+    if (piece.placed) {
+      if (fits(piece, next, piece.placed)) put(piece, piece.placed);
+      else home(piece);
+    }
+    choose(piece);
+    busy = false;
+  }
+  nodes.forEach((piece) => {
+    if (piece.given) {
+      cells(piece.shape, piece.at).forEach(([x, y]) => { board[y * w + x] = piece.id; });
+      piece.placed = piece.at;
+      const [x, z] = traySpot(piece, piece.at);
+      piece.g.position.set(x, 0.12, z);
+      return;
+    }
+    piece.rest = spots[loose.indexOf(list[piece.id])];
+    piece.g.position.set(piece.rest[0], 0.02, piece.rest[1]);
+    Kit.grow(piece.g, 1, piece.id * 50);
+    let grip = null;
+    let from = null;
+    Kit.touch(piece.g, {
+      lift: 0.5,
+      grab: () => { grip = null; from = piece.g.position.clone(); },
+      move: (p) => {
+        if (over) return;
+        if (!grip) { grip = [p.x - from.x, p.z - from.z]; if (piece.placed) lift(piece); choose(piece); }
+        piece.g.position.set(p.x - grip[0], 0.55, p.z - grip[1]);
+      },
+      drag: (p, before, cancelled) => {
+        if (over) return;
+        const { x, z } = piece.g.position;
+        const [pw, ph] = size(piece.shape);
+        const spot = [Math.round(x - (pw - 1) / 2 + (w - 1) / 2), Math.round(z - (ph - 1) / 2 + (h - 1) / 2)];
+        if (!cancelled && fits(piece, piece.shape, spot)) { put(piece, spot); return; }
+        const inside = Math.abs(x) < w / 2 && Math.abs(z) < h / 2;
+        if (inside) Kit.sound('oops');
+        home(piece);
+      },
+      tap: () => change(piece, turn),
+    });
+  });
+  // Puts one piece where it belongs; pieces in its way go back
+  function hint() {
+    if (over || busy) return;
+    const piece = nodes.find((n) => !n.given && !(n.placed && n.placed.join() === n.at.join() && name(n.shape) === name(n.cells)));
+    if (!piece) return;
+    hints += 1;
+    lift(piece);
+    cells(piece.cells, piece.at).forEach(([x, y]) => { const id = board[y * w + x]; if (id !== null) home(nodes[id]); });
+    piece.shape = piece.cells;
+    drawPiece(piece);
+    choose(null);
+    put(piece, piece.at);
+  }
+  const list2 = [['🔄', 'Turn', () => change(chosen, turn)], ['💡', 'Put one piece in', hint]];
+  if (GROUPS[group].levels[at][3]) list2.splice(1, 0, ['↔️', 'Flip over', () => change(chosen, flip)]);
+  Kit.setTray(Kit.tools(list2));
+  Kit.view(boxW + 0.9, boxH * 0.94 + 0.9, [0, 0, centerZ], 1.15);
+  Kit.say(index === 0 ? 'Fill the tray! Drag the pieces in. Tap one to turn it.' : group === 2 && !at ? 'Some pieces must be flipped over. Tap one, then the two arrows.' : 'Fill every hole!');
+  Kit.debug = { nodes, hint, put, change, turn, flip, board, w, h };
+}
+
+Kit.start({
+  title: 'Bead Tray', gesture: 'drag', sky: ['#8ee0d2', '#fff3d2'],
+  groups: GROUPS.map((g) => ({ icon: g.icon, name: g.name, count: g.levels.length })),
+  start,
+});
+</script>
+</body>
+</html>

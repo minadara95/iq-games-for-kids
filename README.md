@@ -1,6 +1,6 @@
 # 🫧 IQ Games Design for Pippi Anh Tu
 
-26 3D games for young children, played right in the browser. The child taps a bubble with a picture they like: the bubble pops and the game opens.
+36 3D games for young children, played right in the browser. The child taps a bubble with a picture they like: the bubble pops and the game opens.
 
 ![Home page](docs/home.jpg)
 
@@ -39,6 +39,7 @@ The site can be installed as an app and played with no internet, for example on 
 | Bubble | What you do | Category |
 | --- | --- | --- |
 | Snake | Eat fruit and find the rainbow portal | Arcade |
+| Builder | Build a car or a balloon plane from wood, wheels, engines, fans and balloons, then roll or fly to the flag (24 courses) | Arcade |
 | Explore | Roam and drive freely in a world of blocks | Racing |
 | Racing | Pick a car, motorbike, horse, UFO, rocket or train, then race and dodge dinosaurs | Racing |
 | Fishing | Catch fish and collect every kind | Sports |
@@ -49,17 +50,26 @@ The site can be installed as an app and played with no internet, for example on 
 | Nature | Walk by the lake and meet rabbits and deer | Exploration |
 | Bakery | Bake and decorate cakes | Creative |
 | Robots | Put robots together | Creative |
+| Town | Six places to play freely: soup, garage, toy machine, parcels, garden and salon. No score | Creative |
 | Shapes | Explore 3D shapes | Learning |
 | Honey | Cut the ropes to drop honey into the bear's mouth, with bubbles, spring cushions and wind (50 levels) | Arcade |
 | Toy Box | Match shadows, sort, thread beads, solve mazes, count and read the clock (30 levels) | Learning |
 | Numbers | Number friends as tall as their value: join them, cut them in two, open doors (30 levels) | Learning |
 | Reef | A fish teacher leads matching, sorting, patterns and counting. No score, no clock (30 lessons) | Learning |
 | Class | Letters, numbers, shapes and patterns. Adapts to the child or lets them choose, with a playroom | Learning |
+| Machines | Lever, pulley, ramp, wheel, wedge and screw. Change them and see the push you need at once | Learning |
 | Rolly | Roll a ball through mazes, pushing, pulling and joining blocks (40 levels) | Logic |
 | Puzzles | Patterns, odd one out, fitting pieces, picture grids and first chess moves (50 levels) | Logic |
 | Daily | 5 short challenges a day that adapt to the child, with stickers to collect | Logic |
 | Castle | Lead a little pawn to the castle: pairs, memory cards, mazes and a ring tower (20 levels) | Logic |
 | Zoo | Join picture cards to call the right animals: pick, line up, count, send home, feed. The ideas behind database questions, without words (40 levels) | Logic |
+| Water | Dig tunnels so water or steam reaches the elephant's bath, past stones, mud and pipes (44 levels) | Logic |
+| Story | A cartoon without words: tap things in a funny order to catch the berry (12 scenes) | Logic |
+| Palace | Turn bridges and raise stones in an impossible palace, where near and far can touch (24 levels) | Logic |
+| Car Jam | Slide the cars so the red car can leave (32 levels) | Logic |
+| Shadow | Turn strange shapes until their shadow becomes a picture (30 levels) | Logic |
+| Beads | Turn and flip strings of beads to fill the tray (32 levels) | Logic |
+| Tangram | Put colorful shapes together to make a picture (32 levels) | Logic |
 | Pipes | Join dots of the same colour and fill the board, from 4×4 to 8×8 (60 levels) | Logic |
 | Karts | Line up arrows to drive the kart, with stars, cones and traffic lights (72 levels) | Coding |
 | Lights | Give a robot orders to light the blue tiles, with jumps and repeats (42 levels) | Coding |
@@ -126,7 +136,7 @@ Every game gets the 🏠 button, the ⚙️ button and the settings panel withou
 
 ## Building a puzzle game with toy-kit
 
-14 of the games share `toy-kit.js` (`Kit`): 3D stage, toys, sound, voice, level picker, stars and win screen. `toy-quiz.js` (`Quiz`) has ready-made questions about patterns, counting, letters and shapes. The smallest game looks like this:
+24 of the games share `toy-kit.js` (`Kit`): 3D stage, toys, sound, voice, level picker, stars and win screen. `toy-quiz.js` (`Quiz`) has ready-made questions about patterns, counting, letters and shapes. The smallest game looks like this:
 
 ```html
 <link rel="stylesheet" href="/assets/css/toy-kit.css">
@@ -147,7 +157,7 @@ Every game gets the 🏠 button, the ⚙️ button and the settings panel withou
 </script>
 ```
 
-The level number is the seed for `Kit.random`, so a level is always the same. Check that every generated level can be solved.
+The level number is the seed for `Kit.random`, so a level is always the same. Check that every generated level can be solved. `Kit.lens(5)` gives a flat, far-away camera for pictures that play with depth.
 
 If a game uses new Tailwind classes, rebuild the CSS:
 

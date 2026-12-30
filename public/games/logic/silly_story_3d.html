@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Silly Story 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// A cartoon without words: tap things in the right order to help Moppet catch the cheeky berry.
+const { COLORS, INK, world, T, to, wait, add, group, ball, tube, box, cone, ring } = Kit;
+const shine = (color, opacity = 1) => new T.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+
+// ---------- Actors ----------
+function moppet(parent) {
+  const g = group(parent);
+  const body = group(g, 0, 0.62, 0);
+  add(body, ball(0.46), 0x2fb7a8);
+  // Shaggy fur all around
+  const rng = Kit.random(4);
+  for (let i = 0; i < 90; i++) {
+    const [a, b] = [i * 2.4, Math.acos(1 - (2 * (i + 0.5)) / 90)];
+    const d = new T.Vector3(Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a));
+    if (d.z > 0.72 && Math.abs(d.y) < 0.6) continue;
+    const tuft = add(body, ball(0.13), i % 3 ? 0x2fb7a8 : 0x49d1c0, d.clone().multiplyScalar(0.46).toArray(), [0, 0, 0], [0.75, 1.25 + rng.next() * 0.7, 0.75]);
+    tuft.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d);
+  }
+  const eyes = [[-0.17, 0.1, 0.2], [0.17, 0.14, 0.15]].map(([x, y, r]) => {
+    const e = group(body, x, y, 0.36);
+    add(e, ball(r), 0xffffff, [0, 0, 0], [0, 0, 0], [1, 1, 0.7]);
+    add(e, ball(0.075), INK, [0.02, 0, r * 0.62]);
+    return e;
+  });
+  const mouth = add(body, ball(0.13), 0x7a2540, [0.02, -0.2, 0.38], [0, 0, 0], [1.2, 0.45, 0.5]);
+  const feet = [-0.18, 0.18].map((x) => add(g, ball(0.13), COLORS.orange, [x, 0.09, 0.1], [0, 0, 0], [1, 0.7, 1.5]));
+  const sprout = group(body, 0, 0.5, 0);
+  add(sprout, tube(0.025, 0.03, 0.22), 0x3fae5a, [0, 0.1, 0]);
+  [-1, 1].forEach((s) => add(sprout, ball(0.12), 0x7ee04f, [s * 0.11, 0.24, 0], [0, 0, s * 0.5], [1.3, 0.4, 0.7]));
+  return Object.assign(g, { body, eyes, mouth, feet, sprout });
+}
+function berryToy(parent) {
+  const g = group(parent);
+  Kit.toy('strawberry', undefined, g);
+  Kit.face(g, 0, 0.42, 0.33, 0.8);
+  [-0.12, 0.12].forEach((x) => { add(g, tube(0.03, 0.03, 0.2), INK, [x, -0.04, 0]); add(g, ball(0.07), COLORS.yellow, [x, -0.12, 0.05], [0, 0, 0], [1, 0.7, 1.4]); });
+  g.scale.setScalar(0.85);
+  return g;
+}
+
+// ---------- A scene and its little tools ----------
+function start(chapter, k, index) {
+  const things = {};
+  let next = 0;
+  let busy = true;
+  let over = false;
+  let hints = 0;
+  let quiet = 0;
+  const s = { things };
+  const hero = moppet(world);
+  s.hero = hero;
+  let asleep = false;
+  s.sleep = (on) => { asleep = on; };
+  const seed = index * 1.7;
+  let look = null;
+  Kit.idle((time, dt) => {
+    const blink = asleep || (time * 0.9 + seed) % 3 < 0.12;
+    hero.eyes.forEach((e) => { e.scale.y += ((blink ? 0.08 : 1) - e.scale.y) * Math.min(1, dt * 20); });
+    hero.body.scale.y = 1 + Math.sin(time * (asleep ? 1.6 : 4)) * (asleep ? 0.06 : 0.025);
+    hero.sprout.rotation.z = Math.sin(time * 3) * 0.2;
+    if (look) hero.body.rotation.y += (Math.max(-0.9, Math.min(0.9, (look.position.x - hero.position.x) * 0.3)) - hero.body.rotation.y) * Math.min(1, dt * 5);
+    if (!busy && !over) {
+      quiet += dt;
+      if (quiet > 16) { quiet = 4; nudge(); }
+    }
+  });
+  // Things that can be tapped: the toy sits in a group, so both can move on their own
+  s.thing = (id, node, x, y = 0, z = 0, size = 0.62, far = 0.45) => {
+    const g = group(world, x, y, z);
+    if (typeof node === 'string') node = Kit.toy(node, undefined, g);
+    else if (node) g.add(node);
+    g.toy = node;
+    things[id] = g;
+    Kit.touch(g, { tap: () => tap(id) }, size);
+    g.children[g.children.length - 1].position.y = far;
+    return g;
+  };
+  s.berry = (x, y = 0, z = 0) => { const g = s.thing('berry', berryToy(null), x, y, z, 0.6); Kit.idle((t) => { g.toy.rotation.z = Math.sin(t * 5) * 0.09; }); look = g; return g; };
+  s.fly = async (o, x, y, z = o.position.z, ms = 600, high = 1.2) => {
+    const from = o.position.clone();
+    const c = { v: 0 };
+    let on = true;
+    Kit.idle(() => { if (on) o.position.set(from.x + (x - from.x) * c.v, from.y + (y - from.y) * c.v + 4 * high * c.v * (1 - c.v), from.z + (z - from.z) * c.v); });
+    await to(c, { v: 1 }, ms, 'line');
+    on = false;
+    o.position.set(x, y, z);
+  };
+  s.walk = async (x, z = hero.position.z) => {
+    const n = Math.max(1, Math.round(Math.abs(x - hero.position.x) / 0.7));
+    const [fx, fz] = [hero.position.x, hero.position.z];
+    for (let i = 1; i <= n; i++) { Kit.sound('step'); await s.fly(hero, fx + ((x - fx) * i) / n, hero.position.y, fz + ((z - fz) * i) / n, 190, 0.22); }
+  };
+  s.puff = (x, y, z = 0.6, color = 0xffffff, n = 8) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const p = add(world, ball(0.13), shine(color, 0.9), [x, y, z]);
+      to(p.position, { x: x + Math.cos(a) * 0.8, y: y + Math.sin(a) * 0.6 }, 480);
+      to(p.scale, { x: 0.01, y: 0.01, z: 0.01 }, 500, 'line').then(() => world.remove(p));
+    }
+  };
+  s.think = async (icon, over_ = hero, ms = 1000) => {
+    const l = Kit.label(world, icon, 0.75, '#17305c', [over_.position.x + 0.5, over_.position.y + 1.75, 0.8]);
+    await Kit.hop(l, 0.25, ms);
+    world.remove(l);
+  };
+  s.squash = async (o) => { const n = o.scale.x; await to(o.scale, { x: n * 1.3, y: n * 0.55 }, 130, 'both'); await to(o.scale, { x: n, y: n }, 260, 'back'); };
+  s.spin = (o, turns = 1, ms = 500) => to(o.rotation, { y: o.rotation.y + Math.PI * 2 * turns }, ms, 'both');
+  s.gasp = async () => { Kit.sound('pop'); to(hero.mouth.scale, { y: 1.3 }, 120); await Kit.hop(hero, 0.45, 300); to(hero.mouth.scale, { y: 0.45 }, 250); };
+  // The berry gets away again and runs out of the picture
+  s.away = async (x = 7) => {
+    const { berry } = things;
+    await s.gasp();
+    Kit.sound('fizz');
+    const from = berry.position.x;
+    const y = Math.max(0.12, x > 0 ? s.ground || 0.12 : 0.12);
+    for (let i = 1; i <= 4; i++) await s.fly(berry, from + ((x - from) * i) / 4, y, 0.5, 210, 0.45);
+    await s.walk(x * 0.8);
+  };
+  s.floor = (color = 0x8be07a, under = 0xc98f5a) => { add(world, box(34, 0.6, 5, 0.2), color, [0, -0.32, -0.4]); add(world, box(33.8, 16, 4.6, 0.2), under, [0, -8.5, -0.5]); };
+  s.wall = (color) => add(world, box(34, 30, 0.2, 0.05), shine(color), [0, 14, -2.6]);
+
+  // ---------- Tapping ----------
+  const SILLY = [
+    async (o) => { Kit.sound('pop'); await s.squash(o); },
+    async (o) => { Kit.sound('tap'); await s.spin(o); },
+    async (o) => { Kit.sound('step'); await Kit.hop(o, 0.5, 380); },
+    async (o) => { Kit.sound('fizz'); const r = o.rotation.z; for (const a of [0.35, -0.35, 0.2, 0]) await to(o.rotation, { z: r + a }, 90, 'both'); },
+  ];
+  let laugh = index;
+  async function tap(id) {
+    if (busy || over) return;
+    quiet = 0;
+    const step = steps[next];
+    const o = things[id];
+    if (step && step[0] === id) {
+      busy = true;
+      next += 1;
+      Kit.sound('good');
+      await step[1](o);
+      busy = false;
+      if (next === steps.length) end();
+      return;
+    }
+    busy = true;
+    if (extra[id]) await extra[id](o);
+    else await SILLY[laugh++ % 4](o.toy);
+    if (laugh % 3 === 0) Kit.hop(hero.body, 0.18, 260);
+    busy = false;
+  }
+  async function end() {
+    over = true;
+    await wait(250);
+    Kit.done(hints > 3 ? 1 : hints ? 2 : 3);
+  }
+  // The thing to tap next waves at the child
+  async function nudge() {
+    const o = things[steps[next]?.[0]];
+    if (!o) return;
+    s.puff(o.position.x, o.position.y + 0.6, o.position.z + 0.8, COLORS.yellow, 10);
+    Kit.sound('tap');
+    const n = o.scale.x;
+    for (let i = 0; i < 2; i++) { await to(o.scale, { x: n * 1.25, y: n * 1.25, z: n * 1.25 }, 180, 'both'); await to(o.scale, { x: n, y: n, z: n }, 180, 'both'); }
+  }
+  const hint = () => { if (busy || over) return; hints += 1; quiet = 0; nudge(); };
+
+  s.thing('hero', null, 0, 0, 0, 0.01);
+  const { steps, extra = {}, tell, sky = ['#8fd8ff', '#fff3d0'] } = SCENES[index](s);
+  // Moppet can be tickled too
+  world.remove(things.hero);
+  Kit.untouch(things.hero);
+  hero.toy = hero.body;
+  things.hero = hero;
+  Kit.touch(hero, { tap: () => tap('hero') }, 0.62);
+  Kit.sky(...sky);
+  Kit.setTray(Kit.tools([['🔄', 'Start again', () => { if (!over) Kit.play(index); }], ['💡', 'What now?', hint]]));
+  Kit.view(9.4, 5.4, [0, 1.75, 0], 0.16);
+  Kit.say(tell || 'Tap things and see what happens!');
+  wait(300).then(() => { busy = false; });
+  Kit.debug = { steps, things, tap, hint, busy: () => busy, over: () => over, next: () => next };
+}
+
+// ---------- Scenery ----------
+const bigTree = (h = 2.6, color = 0x4cc46a) => { const g = group(null); add(g, tube(0.22, 0.32, h), 0x9a5b2e, [0, h / 2, 0]); [[0, 0.5, 0.95], [0.75, 0.15, 0.7], [-0.75, 0.15, 0.7], [0, 1.1, 0.65]].forEach(([x, y, r]) => add(g, ball(r), color, [x, h + y, -0.1])); return g; };
+const hill = (x, w, h, color = 0x7fd46e) => add(world, box(w, h, 2.6, 0.15), color, [x, h / 2 - 0.05, -0.6]);
+const pond = (x, w) => { add(world, box(w, 0.08, 3.4, 0.03), shine(0x4fb8f2), [x, 0.0, 0.2]); add(world, box(w - 0.4, 0.08, 3, 0.03), shine(0x7fd0ff), [x, 0.03, 0.2]); };
+
+const SCENES = [
+  // 1 Wake up
+  (s) => {
+    s.floor();
+    s.hero.position.set(-2.6, 0, 0.6);
+    s.sleep(true);
+    s.thing('tree', bigTree(), 1.6, 0, -0.6, 1.3, 2.9);
+    const berry = s.berry(1.5, 2.35, 0.7);
+    s.thing('chick', 'chick', -0.6, 0, 1.1);
+    s.thing('flower', 'flower', 3.6, 0, 0.8);
+    const z = Kit.label(world, '💤', 0.8, INK, [-2, 1.7, 0.8]);
+    Kit.idle((t) => { z.position.y = 1.7 + Math.sin(t * 2) * 0.12; });
+    return {
+      tell: 'Tap things in a funny order, and help Moppet catch the berry!',
+      steps: [
+        ['chick', async (o) => { await s.fly(o, -1.7, 0, 1.1, 420, 0.7); for (let i = 0; i < 3; i++) { Kit.sound('good'); await s.squash(o.toy); } world.remove(z); s.sleep(false); await s.gasp(); await s.think('🍓'); await s.walk(0.4); }],
+        ['tree', async (o) => { await Kit.shake(o, 0.2); await Kit.shake(o, 0.25); Kit.sound('fizz'); await s.fly(berry, 2.9, 0.12, 0.8, 520, 0.5); await s.squash(berry.toy); }],
+        ['berry', async () => { await s.walk(2.1, 0.8); await s.away(); }],
+      ],
+      extra: { tree: async (o) => { Kit.sound('oops'); await Kit.shake(o, 0.1); await s.think('💤'); }, berry: async (o) => { Kit.sound('fizz'); await s.spin(o.toy); await s.think('😜', o, 700); } },
+    };
+  },
+  // 2 The flower ladder
+  (s) => {
+    s.floor();
+    s.hero.position.set(-3.6, 0, 0.6);
+    const house = group(null);
+    add(house, box(2.4, 3, 1.6, 0.1), 0xffe0a8, [0, 1.5, 0]);
+    add(house, cone(2, 1.2, 4), COLORS.red, [0, 3.6, 0], [0, Math.PI / 4, 0]);
+    add(house, box(1.3, 1, 0.1, 0.04), 0x5a86c9, [0, 2.2, 0.8]);
+    add(house, box(1.5, 0.14, 0.4, 0.05), 0xffffff, [0, 1.65, 0.95]);
+    s.thing('house', house, 2.7, 0, -1, 0.1);
+    const berry = s.berry(2.7, 1.82, 0.05);
+    const cup = s.thing('cup', 'cup', -1.7, 0, 1.2);
+    s.thing('elephant', 'elephant', -0.3, 0, 0.5, 0.75);
+    const flower = s.thing('flower', 'flower', 1.15, 0, 0.6);
+    return {
+      steps: [
+        ['cup', async (o) => { await s.fly(o, -0.3, 1.1, 1, 500, 0.8); Kit.sound('fizz'); await to(o.rotation, { z: 1.6 }, 400); await Kit.grow(o, 0.001); world.remove(cup); await to(s.things.elephant.toy.scale, { x: 1.35, z: 1.35 }, 500, 'back'); }],
+        ['elephant', async (o) => { o.toy.rotation.y = 0.9; for (let i = 0; i < 9; i++) { const d = add(world, ball(0.09), COLORS.blue, [0.1, 0.8, 1]); s.fly(d, 1.15, 0.6, 0.8, 420, 0.7).then(() => world.remove(d)); if (i % 3 === 0) Kit.sound('fizz'); await wait(70); } to(o.toy.scale, { x: 1, z: 1 }, 400); await wait(300); Kit.sound('good'); await to(flower.toy.scale, { x: 2.2, y: 3, z: 2.2 }, 800, 'back'); }],
+        ['flower', async () => { await s.walk(0.4, 0.9); await s.fly(s.hero, 1.15, 2, 1.1, 600, 1.2); await s.squash(flower.toy); await s.fly(s.hero, 2.2, 1.7, 0.8, 400, 0.6); await s.think('😋'); }],
+        ['berry', async () => { Kit.sound('pop'); await s.fly(berry, 4, 0.12, 0.8, 500, 0.8); await s.fly(s.hero, 3.4, 0, 0.8, 500, 0.4); await s.away(); }],
+      ],
+      extra: { elephant: async (o) => { Kit.sound('oops'); await s.think('💧', o); }, flower: async (o) => { Kit.sound('tap'); await s.squash(o.toy); await s.think('💧', o); }, berry: async (o) => { Kit.sound('fizz'); await s.think('😜', o, 700); } },
+    };
+  },
+  // 3 The sleepy frog's lily pad
+  (s) => {
+    s.floor();
+    pond(0.6, 5);
+    s.hero.position.set(-3.3, 0, 0.5);
+    s.berry(4, 0.12, 0.4);
+    const pad = group(null);
+    add(pad, tube(0.75, 0.75, 0.1, 26), 0x3fae5a, [0, 0.12, 0]);
+    const lily = s.thing('lily', pad, 0.9, 0, 0.7, 0.5, 0.1);
+    const frog = s.thing('frog', 'frog', 0.9, 0.16, 0.7);
+    s.thing('bee', 'bee', -1.6, 1.7, 0.8);
+    s.thing('fish', 'fish', 2.2, -0.35, 1.2, 0.5);
+    const z = Kit.label(world, '💤', 0.7, INK, [1.5, 1.6, 1]);
+    return {
+      steps: [
+        ['bee', async (o) => { await s.fly(o, 0.9, 1.1, 1.2, 700, 0.6); for (let i = 0; i < 3; i++) { Kit.sound('fizz'); await Kit.shake(o, 0.2); } world.remove(z); await Kit.hop(frog, 0.4, 260); s.fly(o, 3, 3.4, 0, 900, 0.3); }],
+        ['frog', async (o) => { Kit.sound('pop'); await s.squash(o.toy); await s.fly(o, 2.5, -0.2, 0.2, 600, 1.8); s.puff(2.5, 0.2, 1, 0x7fd0ff); Kit.sound('fizz'); }],
+        ['lily', async (o) => { await to(o.position, { x: -1.2 }, 900, 'both'); await s.fly(s.hero, -1.2, 0.15, 0.7, 500, 0.8); await s.squash(s.hero.body); to(s.hero.position, { x: 2.5 }, 1200, 'both'); await to(lily.position, { x: 2.5 }, 1200, 'both'); await s.fly(s.hero, 3.3, 0, 0.6, 400, 0.7); }],
+        ['berry', async () => { await s.away(); }],
+      ],
+      extra: {
+        frog: async (o) => { Kit.sound('step'); to(z.scale, { x: 1.5, y: 1.5 }, 300, 'hop'); await s.squash(o.toy); },
+        lily: async (o) => { Kit.sound('oops'); await Kit.shake(o, 0.1); },
+        fish: async (o) => { Kit.sound('fizz'); await s.fly(o, o.position.x > 0 ? -0.6 : 2.2, -0.35, 1.2, 800, 2); s.puff(o.position.x, 0.2, 1.4, 0x7fd0ff); },
+      },
+    };
+  },
+  // 4 The rabbit has the key
+  (s) => {
+    s.floor();
+    s.hero.position.set(-3.6, 0, 0.6);
+    hill(3.4, 3.4, 3.4, 0xb9a7ff);
+    add(world, box(1.5, 2, 0.1, 0.05), 0x3c4a68, [2.9, 1, 0.72]);
+    const berry = s.berry(2.9, 0.15, 0.85);
+    berry.visible = false;
+    const door = group(null);
+    add(door, box(1.5, 2.1, 0.16, 0.06), 0x9a5b2e, [0.75, 1.05, 0]);
+    add(door, ball(0.1), COLORS.yellow, [1.25, 1, 0.14]);
+    s.thing('door', door, 2.15, 0, 1.1, 0.7, 1);
+    door.children[door.children.length - 1].position.x = 0.1;
+    const lock = Kit.toy('lock', undefined, world);
+    lock.scale.setScalar(0.8);
+    lock.position.set(2.75, 0.75, 1.35);
+    const carrot = s.thing('carrot', 'carrot', -1.9, -0.55, 1.1, 0.6, 0.7);
+    s.thing('rabbit', 'rabbit', -0.2, 0, 0.5, 0.7);
+    const key = s.thing('key', 'key', 0.35, 0.25, 0.8, 0.45);
+    key.toy.scale.setScalar(0.7);
+    return {
+      steps: [
+        ['carrot', async (o) => { await s.walk(-2.7, 1); for (let i = 0; i < 2; i++) { await Kit.shake(o, 0.1); Kit.sound('step'); } Kit.sound('pop'); await s.fly(o, -0.8, 0, 1.1, 700, 1.6); await s.think('😍', s.things.rabbit, 800); }],
+        ['rabbit', async (o) => { await s.fly(carrot, -0.2, 0.4, 1, 260, 0.2); for (let i = 0; i < 3; i++) { Kit.sound('step'); to(carrot.scale, { x: 0.7 - i * 0.25, y: 0.7 - i * 0.25, z: 0.7 - i * 0.25 }, 150); await s.squash(o.toy); } carrot.visible = false; Kit.sound('pop'); await s.fly(key, 1.2, 0, 1.2, 500, 1); }],
+        ['key', async (o) => { await s.fly(o, 2.75, 0.7, 1.7, 600, 0.8); await s.spin(o); Kit.sound('good'); await s.fly(lock, 4, -1, 2.4, 500, 0.8); world.remove(o); }],
+        ['door', async (o) => { berry.visible = true; await to(o.rotation, { y: -2 }, 600, 'both'); await s.walk(1.6, 1.4); }],
+        ['berry', async () => { await s.fly(berry, 2.9, 0.12, 2, 260, 0.3); await s.away(); }],
+      ],
+      extra: {
+        door: async (o) => { Kit.sound('oops'); await Kit.shake(lock, 0.12); await s.think('🔑', { position: new T.Vector3(1.9, 0.8, 0) }); },
+        rabbit: async (o) => { Kit.sound('tap'); await s.squash(o.toy); await s.think('🥕', o); },
+        key: async () => { Kit.sound('oops'); await Kit.shake(s.things.rabbit, 0.1); await s.think('🥕', s.things.rabbit); },
+      },
+    };
+  },
+  // 5 The seesaw
+  (s) => {
+    s.floor(0xffe0a0, 0xd99a54);
+    s.hero.position.set(-3.8, 0, 0.7);
+    hill(3.6, 2.6, 2.5, 0xe0a45c);
+    s.berry(3.3, 2.6, 0.3);
+    const plank = group(null);
+    add(plank, box(3.6, 0.14, 0.9, 0.05), COLORS.blue, [0, 0, 0]);
+    add(world, cone(0.4, 0.55, 4), COLORS.purple, [0.2, 0.26, 0.7], [0, Math.PI / 4, 0]);
+    const saw = s.thing('seesaw', plank, 0.2, 0.55, 0.7, 0.7, 0);
+    saw.toy.rotation.z = 0.24;
+    s.thing('tree', bigTree(3), -1.9, 0, -1.4, 1.1, 3.4);
+    const apple = Kit.toy('apple', undefined, world);
+    apple.position.set(-1.6, 2.5, -0.3);
+    const pig = s.thing('pig', 'pig', -1.9, 0, -0.1, 0.65);
+    const z = Kit.label(world, '💤', 0.7, INK, [-1.2, 1.4, 0.5]);
+    return {
+      sky: ['#ffd9a0', '#fff6e0'],
+      steps: [
+        ['tree', async (o) => { await Kit.shake(o, 0.2); await s.fly(apple, -1.9, 0.95, 0, 380, 0); Kit.sound('pop'); world.remove(z); s.squash(pig.toy); await s.fly(apple, -2.7, 0, 1.2, 420, 0.7); await s.think('😠', pig, 700); }],
+        ['seesaw', async () => { await s.walk(-1, 1.4); await s.fly(s.hero, 1.5, 0.98, 0.7, 700, 1.2); await to(saw.toy.rotation, { z: -0.24 }, 200); await to(s.hero.position, { y: 0.24 }, 120); await s.think('🐷'); }],
+        ['pig', async (o) => { Kit.sound('step'); await s.fly(o, -1.2, 3.1, 0.7, 700, 0.8); s.fly(o, -1.2, 0.2, 0.7, 330, 0).then(() => Kit.sound('place')); await wait(300); to(saw.toy.rotation, { z: 0.24 }, 100); Kit.sound('fizz'); s.spin(s.hero.body, 2, 800); await s.fly(s.hero, 2.7, 2.45, 0.4, 850, 2); await s.squash(s.hero.body); }],
+        ['berry', async (o) => { s.ground = 2.6; await s.away(); }],
+      ],
+      extra: { pig: async (o) => { Kit.sound('step'); await s.squash(o.toy); await s.think('💤', o, 700); }, seesaw: async (o) => { Kit.sound('tap'); await to(o.toy.rotation, { z: -0.24 }, 200, 'both'); await to(o.toy.rotation, { z: 0.24 }, 200, 'both'); } },
+    };
+  },
+  // 6 The little ghost
+  (s) => {
+    s.floor(0x4a5fa0, 0x32406e);
+    s.hero.position.set(-3.5, 0, 0.7);
+    [[-2.4, 3.6], [0.5, 4.2], [3.4, 3.4], [-0.9, 3.1]].forEach(([x, y]) => add(world, ball(0.05), shine(0xffffff), [x, y, -1.5]));
+    add(world, ball(0.6), shine(0xfff3b8), [2.2, 3.9, -2]);
+    const lamp = group(null);
+    add(lamp, tube(0.06, 0.08, 1.8), 0x8fa4c8, [0, 0.9, 0]);
+    const glass = add(lamp, ball(0.36), 0x3c4a68, [0, 2, 0]);
+    add(lamp, cone(0.42, 0.3, 8), 0x8fa4c8, [0, 2.4, 0]);
+    s.thing('lamp', lamp, -1.2, 0, 0.2, 0.6, 2);
+    const flies = group(null);
+    for (let i = 0; i < 6; i++) add(flies, ball(0.09), shine(0xffef6e), [Math.cos(i) * 0.35, Math.sin(i * 2) * 0.3 + 0.4, Math.sin(i) * 0.3]);
+    const bugs = s.thing('flies', flies, 0.5, 0.9, 1, 0.6);
+    Kit.idle((t) => { flies.rotation.y = t * 1.5; });
+    const ghost = group(null);
+    const cat = Kit.toy('cat', undefined, ghost);
+    const sheet = group(ghost);
+    add(sheet, ball(0.55), 0xf4f1ff, [0, 0.75, 0]);
+    add(sheet, tube(0.55, 0.66, 0.75), 0xf4f1ff, [0, 0.38, 0]);
+    [-0.18, 0.18].forEach((x) => add(sheet, ball(0.1), INK, [x, 0.85, 0.49], [0, 0, 0], [1, 1.4, 0.5]));
+    s.thing('ghost', ghost, 1.6, 0, 0.6, 0.75);
+    const berry = s.berry(3.2, 0.12, -0.3);
+    return {
+      sky: ['#1f2f63', '#6a7fc9'],
+      steps: [
+        ['flies', async (o) => { await s.fly(o, -1.2, 1.6, 0.2, 800, 0.8); Kit.sound('good'); glass.material = shine(0xffef6e); o.visible = false; const beam = add(world, ball(1.5), shine(0xffef9a, 0.25), [-1.2, 2, 0]); Kit.grow(beam, 1); await wait(400); }],
+        ['lamp', async (o) => { await to(o.rotation, { z: -0.35 }, 400, 'back'); await s.gasp(); await Kit.shake(s.things.ghost, 0.12); await s.think('❓'); }],
+        ['ghost', async (o) => { await s.walk(0.4, 1); Kit.sound('fizz'); await s.fly(sheet, 0, 3.4, 0.4, 500, 0.4); sheet.visible = false; await s.squash(cat); await s.think('😹', o); await s.fly(o, 1.7, 0, 1.6, 300, 0.3); }],
+        ['berry', async () => { await s.away(); }],
+      ],
+      extra: {
+        lamp: async (o) => { Kit.sound('tap'); await Kit.shake(o, 0.08); await s.think('🌑', o, 700); },
+        ghost: async (o) => { Kit.sound('oops'); await Kit.hop(o, 0.4, 500); await Kit.shake(s.hero, 0.15); },
+      },
+    };
+  },
+  // 7 Fly with the wind
+  (s) => {
+    s.floor(0x4fb8f2, 0x2f7fc4);
+    hill(-3.6, 3.6, 1.3);
+    hill(3.9, 3, 1.3);
+    s.hero.position.set(-4, 1.25, 0.4);
+    s.berry(4, 1.4, 0.4);
+    const hat = s.thing('hat', 'hat', -2.5, 1.25, 0.5);
+    const brolly = s.thing('umbrella', 'umbrella', -2.5, 1.2, 0.3, 0.6);
+    brolly.visible = false;
+    brolly.scale.setScalar(0.4);
+    const cloud = s.thing('cloud', 'cloud', -0.3, 3, 0, 0.8);
+    cloud.toy.scale.setScalar(1.6);
+    Kit.face(cloud, 0, 1.05, 0.45, 1.1);
+    s.thing('boat', 'boat', 0.6, 0, 1, 0.6);
+    return {
+      steps: [
+        ['hat', async (o) => { for (let i = 0; i < 2; i++) await Kit.shake(o, 0.12); brolly.visible = true; Kit.sound('pop'); s.puff(-2.5, 2, 0.8, COLORS.yellow); to(brolly.scale, { x: 1.2, y: 1.2, z: 1.2 }, 500, 'back'); await s.fly(brolly, -1.9, 1.25, 1, 600, 1.4); }],
+        ['umbrella', async (o) => { await s.walk(-2.5, 0.9); await s.fly(o, -2.35, 1.95, 1, 300, 0.3); await s.think('💨'); }],
+        ['cloud', async (o) => { await s.fly(o, -4.6, 1.9, 0.4, 700, 0.4); await to(o.toy.scale, { x: 2.2, y: 2.2, z: 2.2 }, 500); Kit.sound('fizz'); to(o.toy.scale, { x: 1.3, y: 1.3, z: 1.3 }, 900); for (let i = 0; i < 4; i++) { const p = add(world, box(0.9, 0.05, 0.05, 0.02), shine(0xffffff, 0.8), [-3.6, 1.7 + i * 0.3, 1.2]); to(p.position, { x: 4 }, 900 + i * 120, 'line').then(() => world.remove(p)); } to(brolly.rotation, { z: -0.3 }, 300); s.fly(brolly, 3.05, 1.95, 1, 1500, 1.3); await s.fly(s.hero, 2.9, 1.25, 0.9, 1500, 1.3); await s.fly(brolly, 1.6, 0, 1.6, 400, 0.6); }],
+        ['berry', async () => { s.ground = 1.4; await s.away(); }],
+      ],
+      extra: {
+        cloud: async (o) => { Kit.sound('fizz'); await s.squash(o.toy); await s.gasp(); await s.think('☂️'); },
+        boat: async (o) => { Kit.sound('step'); await to(o.rotation, { z: 3.1 }, 400, 'both'); await wait(200); await to(o.rotation, { z: 0 }, 400, 'both'); },
+        berry: async (o) => { Kit.sound('fizz'); await s.think('😜', o, 700); },
+      },
+    };
+  },
+  // 8 The dog and the rope
+  (s) => {
+    s.floor();
+    pond(2.4, 5.6);
+    s.hero.position.set(-3.8, 0, 0.6);
+    const ship = group(null);
+    Kit.toy('boat', undefined, ship).scale.setScalar(1.9);
+    const boat = s.thing('boat', ship, 3, 0, 0.3, 0.7);
+    const berry = s.berry(2.6, 0.55, 0.85);
+    berry.scale.setScalar(0.8);
+    const dog = s.thing('dog', 'dog', -0.8, 0, 0.4, 0.65);
+    add(world, ball(0.8), 0xc98f5a, [-2.3, -0.1, 0.9], [0, 0, 0], [1, 0.45, 0.7]);
+    const bone = s.thing('bone', 'bone', -2.3, 0, 1.2, 0.5, 0.35);
+    const line = group(null);
+    const string = add(line, tube(0.04, 0.04, 1), 0xf4e0b0, [0, 0, 0], [0, 0, Math.PI / 2]);
+    add(line, ring(0.16, 0.05), 0xf4e0b0, [0, 0, 0.05]);
+    const rope = s.thing('rope', line, 0.2, 0.18, 1, 0.45, 0);
+    Kit.idle(() => { const d = boat.position.x - 0.7 - rope.position.x; string.scale.y = Math.max(0.1, d); string.position.x = d / 2; });
+    return {
+      steps: [
+        ['bone', async (o) => { Kit.sound('pop'); await s.fly(o, -1.4, 0.1, 1, 600, 1); await s.think('😍', dog, 700); }],
+        ['dog', async (o) => { await s.fly(o, -1.4, 0, 0.4, 300, 0.3); Kit.sound('step'); await s.squash(o.toy); bone.visible = false; await s.spin(o.toy); await s.fly(o, -0.3, 0, 1, 400, 0.5); await s.think('🪢', o, 700); }],
+        ['rope', async (o) => { Kit.sound('step'); const pull = 1.7; to(dog.position, { x: dog.position.x - pull }, 1300, 'both'); to(o.position, { x: o.position.x - pull + 0.2 }, 1300, 'both'); to(berry.position, { x: berry.position.x - pull - 0.1 }, 1300, 'both'); await to(boat.position, { x: boat.position.x - pull - 0.1 }, 1300, 'both'); await s.fly(dog, -3, 0, 1.4, 300, 0.4); await s.walk(-1.2, 0.9); }],
+        ['berry', async () => { await s.gasp(); Kit.sound('fizz'); await s.fly(berry, -0.4, 0.12, 1.6, 350, 0.7); await s.away(-7); }],
+      ],
+      extra: {
+        dog: async (o) => { Kit.sound('step'); await s.spin(o.toy); await s.think('🦴', o); },
+        rope: async () => { Kit.sound('oops'); await s.walk(-3, 0.9); await Kit.shake(s.hero, 0.1); await s.think('🐶'); },
+        boat: async (o) => { Kit.sound('fizz'); to(berry.position, { y: 0.8 }, 500, 'hop'); await Kit.hop(o, 0.25, 500); },
+      },
+    };
+  },
+  // 9 The berry likes to dance: one dot, two dots, three dots
+  (s) => {
+    s.floor(0xffb3d4, 0xc97a9e);
+    s.wall(0x7a5fc9);
+    s.hero.position.set(-3.8, 0, 0.9);
+    const box_ = group(null);
+    add(box_, box(1.5, 1.3, 1.1, 0.08), COLORS.orange, [0, 0.65, 0]);
+    const lid = group(box_, -0.75, 1.3, 0);
+    add(lid, box(1.6, 0.2, 1.2, 0.06), COLORS.yellow, [0.75, 0.05, 0]);
+    s.thing('box', box_, 2.9, 0, 0.3, 0.8, 0.7);
+    const berry = s.berry(2.9, 0.3, 0.2);
+    berry.visible = false;
+    const dots = (g, n, y) => { for (let i = 0; i < n; i++) add(g, ball(0.1), shine(0xffffff), [(i - (n - 1) / 2) * 0.3, y, 0.2]); };
+    const drum = s.thing('drum', 'drum', 0.9, 0, 0.8);
+    const bell = group(null);
+    add(bell, cone(0.42, 0.7), COLORS.yellow, [0, 0.4, 0]);
+    add(bell, ball(0.12), COLORS.orange, [0, 0.06, 0.1]);
+    const ding = s.thing('bell', bell, -2.3, 0, 0.8);
+    const horn = group(null);
+    add(horn, cone(0.4, 0.95), 0x35a7f2, [0, 0.45, 0], [Math.PI, 0, 0]);
+    add(horn, ring(0.38, 0.06), 0xffffff, [0, 0.9, 0], [Math.PI / 2, 0, 0]);
+    const toot = s.thing('horn', horn, -0.7, 0, 0.8);
+    dots(drum, 2, 1.3);
+    dots(ding, 3, 1.3);
+    dots(toot, 1, 1.4);
+    const play = (note) => async (o) => { for (let i = 0; i < 2; i++) { Kit.sound(note); const l = Kit.label(world, '🎵', 0.6, INK, [o.position.x, 1.6, 1]); to(l.position, { x: l.position.x + 0.6, y: 3 }, 700).then(() => world.remove(l)); await s.squash(o.toy); } Kit.hop(s.things.box, 0.2, 240); await Kit.hop(s.hero, 0.3, 260); };
+    return {
+      sky: ['#4a3a8f', '#c78fe0'],
+      steps: [
+        ['horn', play('pop')],
+        ['drum', play('step')],
+        ['bell', async (o) => { await play('good')(o); await to(lid.rotation, { z: 1.9 }, 400, 'back'); berry.visible = true; await s.fly(berry, 2.9, 1.5, 0.3, 400, 0.8); await s.spin(berry.toy, 2, 700); }],
+        ['berry', async (o) => { await s.walk(1.7, 1.2); Kit.sound('good'); s.spin(s.hero.body, 1, 700); await s.spin(o.toy, 2, 700); await s.fly(o, 3.9, 0.12, 1.2, 400, 0.6); await s.away(); }],
+      ],
+      extra: { box: async (o) => { Kit.sound('oops'); await Kit.shake(o, 0.1); await s.think('🎵', o); } },
+    };
+  },
+  // 10 The big magnet
+  (s) => {
+    s.floor(0xb8c7dc, 0x7a8cab);
+    s.wall(0xe6eef8);
+    s.hero.position.set(-4, 0, 0.8);
+    add(world, box(0.3, 4.6, 0.3, 0.06), COLORS.orange, [1.4, 2.2, -0.9]);
+    add(world, box(4.4, 0.3, 0.3, 0.06), COLORS.orange, [2, 4.4, -0.6]);
+    const magnet = group(world, 3.3, 3.3, 0.3);
+    add(magnet, tube(0.03, 0.03, 1), INK, [0, 0.7, 0]);
+    add(magnet, ring(0.35, 0.13, Math.PI), COLORS.red, [0, 0, 0]);
+    [-0.35, 0.35].forEach((x) => add(magnet, tube(0.13, 0.13, 0.2), 0xffffff, [x, -0.1, 0]));
+    const jar = group(null);
+    add(jar, tube(0.62, 0.62, 1.3, 26), new T.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.35 }), [0, 0.65, 0]);
+    add(jar, tube(0.66, 0.66, 0.16, 26), 0x8fa4c8, [0, 1.36, 0]);
+    const glass = s.thing('jar', jar, 3.3, 0, 0.3, 0.1);
+    const berry = s.berry(3.3, 0.15, 0.3);
+    const panel = group(null);
+    add(panel, box(1, 1, 0.5, 0.08), 0x5b86c9, [0, 0.5, 0]);
+    const stick = group(panel, 0, 1, 0);
+    add(stick, tube(0.05, 0.05, 0.6), 0xffffff, [0, 0.3, 0]);
+    add(stick, ball(0.15), COLORS.red, [0, 0.62, 0]);
+    stick.rotation.z = 0.6;
+    s.thing('lever', panel, 0.1, 0, 0.8, 0.7, 0.9);
+    const lampOn = add(panel, ball(0.12), 0x3c4a68, [0.25, 0.6, 0.27]);
+    const cell = group(null);
+    add(cell, tube(0.25, 0.25, 0.7), COLORS.green, [0, 0.4, 0]);
+    add(cell, tube(0.1, 0.1, 0.12), COLORS.yellow, [0, 0.8, 0]);
+    Kit.label(cell, '⚡', 0.42, INK, [0, 0.42, 0.27]);
+    s.thing('battery', cell, -2.6, 2.3, -0.4, 0.5);
+    add(world, box(1.6, 0.16, 0.8, 0.04), 0x9a5b2e, [-2.6, 2.2, -0.5]);
+    const balloon = group(null);
+    add(balloon, ball(0.4), COLORS.pink, [0, 0.9, 0], [0, 0, 0], [1, 1.15, 1]);
+    add(balloon, tube(0.015, 0.015, 0.6), INK, [0, 0.15, 0]);
+    const loon = s.thing('balloon', balloon, -1.3, 0.1, 1, 0.55, 0.8);
+    return {
+      steps: [
+        ['balloon', async (o) => { await s.walk(-2, 1); await s.fly(o, -1.9, 1.1, 1, 250, 0.2); to(o.position, { y: 3.2 }, 900, 'both'); await to(s.hero.position, { y: 2.1 }, 900, 'both'); await s.gasp(); }],
+        ['battery', async (o) => { Kit.sound('pop'); loon.visible = false; s.puff(-1.9, 4, 1, COLORS.pink); s.fly(s.hero, -1.8, 0, 1, 500, 0.2); await s.fly(o, 0.1, 0.4, 1.3, 700, 0.8); o.visible = false; lampOn.material = shine(0x5dff8a); Kit.sound('good'); }],
+        ['lever', async () => { await s.walk(-0.9, 1); await to(stick.rotation, { z: -0.6 }, 250, 'back'); await to(magnet.position, { y: 1.75 }, 700, 'both'); Kit.sound('place'); to(magnet.position, { y: 3.5 }, 900, 'both'); await to(glass.position, { y: 1.8 }, 900, 'both'); await s.walk(2.1, 1.3); }],
+        ['berry', async () => { await s.away(); }],
+      ],
+      extra: {
+        lever: async () => { Kit.sound('tap'); await to(stick.rotation, { z: -0.6 }, 180); await to(stick.rotation, { z: 0.6 }, 180); await s.think('🔋', { position: new T.Vector3(0, 0.4, 0) }); },
+        battery: async (o) => { Kit.sound('oops'); await Kit.shake(o, 0.08); await s.gasp(); await s.think('🎈'); },
+        berry: async (o) => { Kit.sound('tap'); await Kit.shake(o, 0.12); await s.think('😜', o, 700); },
+      },
+    };
+  },
+  // 11 To the moon
+  (s) => {
+    s.floor(0x5b6fb3, 0x3a4878);
+    [[-3.4, 3.8], [-1, 4.3], [0.9, 3.2], [-2.2, 2.7]].forEach(([x, y]) => add(world, ball(0.05), shine(0xffffff), [x, y, -1.5]));
+    s.hero.position.set(-3.9, 0, 0.8);
+    add(world, ball(1.1), 0xfff0b0, [3.4, 2.8, -0.6]);
+    const berry = s.berry(3.3, 3.85, -0.2);
+    const ship = group(null);
+    Kit.toy('rocket', undefined, ship).scale.setScalar(1.7);
+    const rocket = s.thing('rocket', ship, 0.6, 0, 0.5, 0.8, 0.9);
+    const chick = s.thing('chick', 'chick', 0.6, 1.95, 0.5, 0.5);
+    chick.toy.scale.setScalar(0.7);
+    s.thing('cheese', 'cheese', 2.6, 0, 1.2, 0.5);
+    const juice = s.thing('cup', 'cup', -1.6, 0, 1);
+    return {
+      sky: ['#1a2555', '#5a6dba'],
+      steps: [
+        ['cheese', async (o) => { Kit.sound('pop'); await Kit.hop(o, 0.4, 300); await s.think('😍', chick, 600); await s.fly(chick, 1.9, 0, 1.3, 600, 0.8); Kit.sound('step'); await s.squash(chick.toy); }],
+        ['cup', async (o) => { await s.fly(o, 0.2, 1.3, 1.1, 600, 0.8); Kit.sound('fizz'); await to(o.rotation, { z: -1.8 }, 400); juice.visible = false; Kit.sound('good'); await Kit.shake(rocket, 0.1); }],
+        ['rocket', async (o) => { await s.walk(-0.6, 1); await s.fly(s.hero, 0.6, 1.95, 0.5, 500, 0.8); s.puff(0.6, 0.1, 1, COLORS.orange, 12); Kit.sound('fizz'); await wait(300); s.fly(o, 2.3, 2.1, 0.4, 1300, 0.6); await s.fly(s.hero, 2.3, 4, 0.4, 1300, 0.6); await s.fly(s.hero, 2.75, 3.65, 0.2, 300, 0.3); s.fly(o, -1, -3, 1, 900, 1); }],
+        ['berry', async () => { await s.gasp(); Kit.sound('fizz'); await s.fly(berry, 3.6, 0.12, 1.4, 900, 0.6); s.spin(s.hero.body, 2, 900); await s.fly(s.hero, 2.6, 0, 1.4, 900, 0.6); await s.away(); }],
+      ],
+      extra: {
+        rocket: async (o) => { Kit.sound('oops'); await Kit.shake(o, 0.1); await s.think(chick.position.y > 1 ? '🐥' : '🥤', { position: new T.Vector3(0.9, 0.9, 0) }); },
+        chick: async (o) => { Kit.sound('tap'); await Kit.hop(o, 0.3, 260); await s.think('🧀', o); },
+      },
+    };
+  },
+  // 12 A cake for two
+  (s) => {
+    s.floor(0xffe0a8, 0xd9a05a);
+    s.wall(0xbfe9dd);
+    s.hero.position.set(-3.7, 0, 0.8);
+    const berry = s.berry(3.6, 0.12, 0.9);
+    add(world, box(4.4, 0.9, 1.3, 0.08), 0xc98246, [0, 0.45, -0.7]);
+    const bowl = group(null);
+    add(bowl, tube(0.55, 0.35, 0.45, 26), COLORS.blue, [0, 0.23, 0]);
+    const mix = add(bowl, tube(0.48, 0.48, 0.05, 26), 0xfff3dc, [0, 0.44, 0]);
+    mix.visible = false;
+    const pot = s.thing('bowl', bowl, 0, 0.9, -0.5, 0.6, 0.3);
+    s.thing('egg', 'egg', -1.5, 0.9, -0.5, 0.5);
+    const milk = Kit.toy('cup', 0xffffff);
+    add(milk, tube(0.26, 0.26, 0.05), 0xffffff, [0, 0.55, 0]);
+    s.thing('milk', milk, 1.5, 0.9, -0.5, 0.5);
+    const cake = group(world, 0, 0.9, -0.4);
+    [[0.75, 0.4, 0xffc98a, 0.2], [0.78, 0.12, 0xff9fc4, 0.45], [0.5, 0.35, 0xffc98a, 0.68], [0.53, 0.12, 0xffffff, 0.9]].forEach(([r, h, c, y]) => add(cake, tube(r, r, h, 30), c, [0, y, 0]));
+    cake.visible = false;
+    const candle = group(null);
+    add(candle, tube(0.07, 0.07, 0.4), COLORS.purple, [0, 0.2, 0]);
+    const flame = add(candle, ball(0.1), shine(0xffb52e), [0, 0.5, 0], [0, 0, 0], [0.8, 1.4, 0.8]);
+    flame.visible = false;
+    const stick = s.thing('candle', candle, 2.3, 0, 1.5, 0.45, 0.3);
+    const pour = (what) => async (o) => { await s.fly(o, 0, 1.8, -0.4, 500, 0.6); Kit.sound('fizz'); await to(o.rotation, { z: 1.8 }, 300); o.visible = false; mix.visible = true; to(mix.scale, { x: 1.05, z: 1.05 }, 200); await s.squash(pot.toy); await s.think(what, { position: new T.Vector3(-0.5, 0.9, 0) }, 500); };
+    return {
+      steps: [
+        ['berry', async (o) => { await s.walk(2.4, 0.9); await s.gasp(); Kit.sound('oops'); await s.think('😢', o, 900); await s.think('🎂', o, 1200); await s.think('💡'); await s.walk(-2.3, 1); }],
+        ['egg', pour('🥚')],
+        ['milk', pour('🥛')],
+        ['bowl', async (o) => { await s.walk(-0.9, 0.9); await s.spin(o.toy, 3, 900); s.puff(0, 1.5, 0.4, 0xffffff, 12); Kit.sound('pop'); o.visible = false; cake.visible = true; await Kit.grow(cake, 1.1); }],
+        ['candle', async (o) => { await s.fly(o, 0, 1.95, -0.4, 700, 0.6); flame.visible = true; Kit.sound('good'); s.walk(-1.4, 0.9); await s.fly(berry, 1.4, 0.12, 0.9, 600, 0.5); await s.think('❤️', berry, 900); Kit.party(); for (let i = 0; i < 2; i++) { Kit.hop(berry, 0.6, 400); s.spin(berry.toy); await Kit.hop(s.hero, 0.6, 400); } }],
+      ],
+      extra: { bowl: async (o) => { Kit.sound('tap'); await s.squash(o.toy); await s.think(s.things.egg.visible ? '🥚' : '🥛', { position: new T.Vector3(-0.4, 0.9, 0) }); }, candle: async (o) => { Kit.sound('tap'); await s.spin(o.toy); await s.think('🎂', o, 700); } },
+    };
+  },
+];
+
+Kit.start({
+  title: 'Moppet and the Berry', gesture: 'tap', sky: ['#8fd8ff', '#fff3d0'],
+  groups: [{ icon: '🌼', name: 'Garden', count: 4 }, { icon: '🌙', name: 'Forest', count: 4 }, { icon: '🚀', name: 'City and sky', count: 4 }],
+  start,
+});
+</script>
+</body>
+</html>

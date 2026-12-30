@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Splash 3D</title>
+  <link rel="stylesheet" href="/assets/css/toy-kit.css" />
+</head>
+<body>
+<script src="/assets/vendor/three.min.js"></script>
+<script src="/assets/vendor/confetti.js"></script>
+<script src="/assets/js/toy-kit.js"></script>
+<script>
+// Dig tunnels through the sand so the water runs down to a small elephant's bath.
+const { COLORS, INK, world, T } = Kit;
+
+// ---------- Water: a grid where every drop falls, slides and spreads ----------
+const [W, H] = [40, 48];
+const [AIR, SAND, STONE] = [0, 1, 2];
+const [WATER, MUD, STEAM] = [1, 2, 3];
+const NEED = 0.45; // How much of the water fills the bath
+const at = (x, y) => y * W + x;
+
+class Flow {
+  constructor(level) {
+    this.ground = Uint8Array.from(level.ground);
+    this.drops = Uint8Array.from(level.drops);
+    this.level = level;
+    this.total = this.drops.reduce((n, d) => n + (d === WATER || d === STEAM ? 1 : 0), 0);
+    this.filled = 0;
+    this.lost = 0;
+    this.ducks = level.ducks.map(() => false);
+    this.pipe = [];
+    this.side = 1;
+  }
+  get left() { return this.drops.reduce((n, d) => n + (d === WATER || d === STEAM ? 1 : 0), 0) + this.pipe.length; }
+  open(x, y) { return x >= 0 && y >= 0 && x < W && y < H && this.ground[at(x, y)] === AIR; }
+  dig(x, y, r = 1.7) {
+    let dug = false;
+    for (let j = Math.floor(y - r); j <= y + r; j++) for (let i = Math.floor(x - r); i <= x + r; i++) {
+      if (i < 1 || j < 1 || i >= W - 1 || j >= H - 1 || Math.hypot(i + 0.5 - x, j + 0.5 - y) > r || this.ground[at(i, j)] !== SAND) continue;
+      this.ground[at(i, j)] = AIR;
+      dug = true;
+    }
+    return dug;
+  }
+  step() {
+    const { drops, level } = this;
+    this.side = -this.side;
+    // Water and mud from the bottom up
+    for (let y = H - 1; y >= 0; y--) for (let i = 0; i < W; i++) {
+      const x = this.side > 0 ? i : W - 1 - i;
+      const d = drops[at(x, y)];
+      if (d === WATER || d === MUD) this.move(x, y, d, 1);
+    }
+    for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+      const x = this.side > 0 ? i : W - 1 - i;
+      if (drops[at(x, y)] === STEAM) this.move(x, y, STEAM, -1);
+    }
+    // Mud and water spoil each other
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      if (drops[at(x, y)] !== MUD) continue;
+      const wet = [at(x + 1, y), at(x - 1, y), at(x, y + 1), at(x, y - 1)].find((n) => drops[n] === WATER);
+      if (wet !== undefined) { drops[wet] = 0; drops[at(x, y)] = 0; this.lost += 1; }
+    }
+    // Cold turns steam into water, heat turns water into steam
+    if (level.cold) this.zone(level.cold, STEAM, WATER);
+    if (level.hot) this.zone(level.hot, WATER, STEAM);
+    if (level.pipe) {
+      const { from, to } = level.pipe;
+      for (let y = from[1]; y < from[1] + 2; y++) for (let x = from[0] - 2; x <= from[0] + 2; x++) if (drops[at(x, y)] === WATER) { drops[at(x, y)] = 0; this.pipe.push(24); }
+      this.pipe = this.pipe.map((t) => t - 1);
+      for (const x of [to[0], to[0] - 1, to[0] + 1]) if (this.pipe[0] <= 0 && !drops[at(x, to[1])]) { drops[at(x, to[1])] = WATER; this.pipe.shift(); }
+    }
+    const { tub } = level;
+    for (let y = tub.y; y < H; y++) for (let x = tub.x - 3; x <= tub.x + 3; x++) {
+      if (drops[at(x, y)] === WATER) { drops[at(x, y)] = 0; this.filled += 1; }
+      else if (drops[at(x, y)] === MUD) drops[at(x, y)] = 0;
+    }
+    level.ducks.forEach(([dx, dy], k) => {
+      if (this.ducks[k]) return;
+      for (let y = dy - 2; y <= dy + 2; y++) for (let x = dx - 2; x <= dx + 2; x++) if (drops[at(x, y)] === WATER || drops[at(x, y)] === STEAM) this.ducks[k] = true;
+    });
+  }
+  zone([x0, y0, x1, y1], from, to) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.drops[at(x, y)] === from) this.drops[at(x, y)] = to; }
+  // down is 1 for water and mud, -1 for steam
+  move(x, y, d, down) {
+    const { drops } = this;
+    const free = (a, b) => this.open(a, b) && !drops[at(a, b)];
+    const go = (a, b) => { drops[at(x, y)] = 0; drops[at(a, b)] = d; };
+    if (free(x, y + down)) { go(x, y + down); return; }
+    // Water sinks through steam
+    if (d === STEAM && this.open(x, y - 1) && drops[at(x, y - 1)] === WATER) { drops[at(x, y - 1)] = STEAM; drops[at(x, y)] = WATER; return; }
+    const s = ((x * 7 + y * 13 + (this.side > 0 ? 1 : 0)) & 1) ? 1 : -1;
+    for (const k of [s, -s]) if (free(x + k, y) && free(x + k, y + down)) { go(x + k, y + down); return; }
+    // Spread sideways towards the nearest edge to fall over, or just make room
+    let best = 0;
+    let far = 99;
+    for (const k of [s, -s]) {
+      for (let n = 1; n < 22; n++) {
+        if (!free(x + k * n, y)) break;
+        if (free(x + k * n, y + down)) { if (n < far) { far = n; best = k; } break; }
+      }
+    }
+    if (best) { go(x + best, y); return; }
+    const pushed = this.open(x, y - down) && drops[at(x, y - down)];
+    if (pushed) for (const k of [s, -s]) { let n = 0; while (n < 4 && free(x + k * (n + 1), y)) n += 1; if (n) { go(x + k * n, y); return; } }
+  }
+}
+
+// ---------- Levels ----------
+const GROUPS = [
+  { icon: '⛏️', name: 'Dig', count: 8 },
+  { icon: '🪨', name: 'Stones', count: 10 },
+  { icon: '🟣', name: 'Mud', count: 10 },
+  { icon: '🔧', name: 'Pipes', count: 8 },
+  { icon: '♨️', name: 'Steam', count: 8 },
+];
+function lineTo(a, b) {
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
+  return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+}
+function makeLevel(group, k, attempt = 0) {
+  const rng = Kit.random((group * 20 + k + 1) * 97 + attempt * 13);
+  const ground = new Uint8Array(W * H).fill(SAND);
+  const drops = new Uint8Array(W * H);
+  const fill = (x0, y0, x1, y1, what, list = ground) => { for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) list[at(x, y)] = what; };
+  const near = (x) => Math.max(5, Math.min(W - 6, Math.round(x)));
+  const level = { ground, drops, ducks: [], stones: [], muds: [], ways: [] };
+  const stone = (x0, y0, x1, y1) => { fill(x0, y0, x1, y1, STONE); level.stones.push([Math.max(0, x0), y0, Math.min(W - 1, x1), y1]); };
+  const tubX = near(6 + rng.int(W - 12));
+  const tubY = H - 5;
+  level.tub = { x: tubX, y: tubY };
+  let ways;
+  if (group === 4) {
+    // Steam rises from the hot floor, turns to water at the cold cloud, and runs down the other side
+    const left = rng.next() < 0.5;
+    const mirror = (x) => (left ? x : W - 1 - x);
+    const box = (x0, y0, x1, y1) => (left ? [x0, y0, x1, y1] : [W - 1 - x1, y0, W - 1 - x0, y1]);
+    level.tub.x = mirror(near(24 + rng.int(9)));
+    level.hot = box(4, H - 8, 13, H - 3);
+    fill(...level.hot, AIR);
+    fill(...level.hot, STEAM, drops);
+    level.cold = box(9, 3, 26, 5);
+    fill(...box(9, 3, 26, 8), AIR);
+    const wall = 17 + rng.int(3);
+    stone(...box(wall, 14 + rng.int(5), wall + 1, H - 1));
+    const [a, b, c] = [mirror(near(7 + rng.int(7))), mirror(near(23 + rng.int(4))), mirror(near(24 + rng.int(10)))];
+    ways = [[[mirror(9), H - 8], [a, 30 - rng.int(5)], [mirror(11 + rng.int(3)), 8]], [[b, 7], [c, 20 + rng.int(6)], [level.tub.x, 34], [level.tub.x, tubY]]];
+    if (k > 2) { const y = 21 + rng.int(4); stone(...(a < W / 2 ? [0, y, a - 4, y + 1] : [a + 4, y, W - 1, y + 1])); }
+    level.ducks = [ways[0][1], ways[1][1], ways[1][2]].map((p) => p.map(Math.round));
+  } else {
+    const startX = near(6 + rng.int(W - 12));
+    level.source = [startX - 4, 2, startX + 4, 9];
+    fill(...level.source, AIR);
+    fill(...level.source, WATER, drops);
+    // Down through three rows
+    const rows = [17, 25, 34].map((y) => y + rng.int(3) - 1);
+    let x = startX;
+    const stops = rows.map((y, i) => {
+      const reach = group ? 16 : 6 + k;
+      const last = i === 2;
+      x = near(last ? tubX + (rng.int(7) - 3) : x + (rng.next() < 0.5 ? -1 : 1) * (4 + rng.int(reach - 3)));
+      return [x, y];
+    });
+    // Slopes the water can run down
+    if (stops.some(([sx, sy], i) => { const [px, py] = i ? stops[i - 1] : [startX, 9]; return Math.abs(sx - px) > (sy - py) * 2.4; })) return null;
+    ways = [[[startX, 9], ...stops, [tubX, tubY - 3], [tubX, tubY]]];
+    level.ducks = stops.map((p) => [...p]);
+    // Bars of stone leave one gap each
+    const bars = group === 0 ? 0 : group === 1 ? 1 + Math.min(2, Math.floor(k / 3)) : 1 + Math.floor(k / 5);
+    rng.shuffle([0, 1, 2]).slice(0, group === 3 ? 0 : bars).forEach((i) => {
+      const [gx, gy] = stops[i];
+      const size = 3 + rng.int(2);
+      stone(0, gy - 1, gx - size - 1, gy);
+      stone(gx + size + 1, gy - 1, W - 1, gy);
+    });
+    if (group === 3) {
+      // A pipe is the only way through a closed floor
+      const y = 22;
+      const inX = near(stops[0][0]);
+      const outX = near(inX < W / 2 ? 24 + rng.int(9) : 6 + rng.int(9));
+      stone(0, y, W - 1, y + 1);
+      level.pipe = { from: [inX, y - 2], to: [outX, y + 2] };
+      fill(inX - 2, y - 2, inX + 2, y - 1, AIR);
+      stone(inX - 4, y - 2, inX - 3, y - 1);
+      stone(inX + 3, y - 2, inX + 4, y - 1);
+      fill(outX - 1, y + 2, outX + 1, y + 3, AIR);
+      const low = [near((outX + tubX) / 2 + rng.int(9) - 4), 32];
+      const top = [near((startX + inX) / 2 + rng.int(9) - 4), 14];
+      if (Math.abs(top[0] - startX) > 9 || Math.abs(top[0] - inX) > 11 || Math.abs(low[0] - outX) > 15 || Math.abs(low[0] - tubX) > 15) return null;
+      ways = [[[startX, 9], top, [inX, y - 2]], [[outX, y + 3], low, [tubX, tubY - 3], [tubX, tubY]]];
+      level.ducks = [top, low, [tubX, tubY - 4]];
+      if (k > 2) { const size = 4; stone(0, low[1], low[0] - size - 1, low[1] + 1); if (k > 5) stone(low[0] + size + 1, low[1], W - 1, low[1] + 1); }
+    }
+  }
+  level.ways = ways;
+  const route = ways.flatMap((way) => way.slice(1).flatMap((p, i) => lineTo(way[i], p)));
+  const clear = (cx, cy, r) => route.every(([px, py]) => Math.hypot(px - cx, py - cy) > r + 3.2);
+  // Lone stones, and pockets of mud kept away from the good way
+  const loose = [0, 2, 2, 2, 1][group] + Math.floor(k / 3);
+  for (let i = 0, n = 0; i < 60 && n < loose; i++) {
+    const [cx, cy] = [4 + rng.int(W - 8), 13 + rng.int(24)];
+    if (!clear(cx, cy, 2.5) || (level.cold && cy < 12)) continue;
+    stone(cx - 1 - rng.int(2), cy - 1, cx + 1 + rng.int(2), cy + rng.int(2));
+    n += 1;
+  }
+  const pockets = group === 2 ? 2 + Math.floor(k / 3) : group > 2 && k > 4 ? 1 : 0;
+  for (let i = 0; i < 120 && level.muds.length < pockets; i++) {
+    const [cx, cy, r] = [6 + rng.int(W - 12), 14 + rng.int(20), 2 + rng.int(2)];
+    if (!clear(cx, cy, r) || level.muds.some((m) => Math.hypot(m[0] - cx, m[1] - cy) < 9)) continue;
+    let sand = true;
+    for (let y = cy - r - 1; y <= cy + r + 1; y++) for (let x = cx - r - 1; x <= cx + r + 1; x++) if (ground[at(x, y)] !== SAND) sand = false;
+    if (!sand) continue;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if (Math.hypot(x - cx, y - cy) <= r) { ground[at(x, y)] = AIR; drops[at(x, y)] = MUD; }
+    level.muds.push([cx, cy, r]);
+  }
+  // The bath stands in an open hole
+  const { x: bx } = level.tub;
+  fill(bx - 5, tubY, bx + 5, H - 1, STONE);
+  fill(bx - 3, tubY, bx + 3, H - 1, AIR);
+  if (group !== 4) level.tub.x = bx;
+  return level;
+}
+// Lets the water run along the known way
+function trial(level, before = 0) {
+  const flow = new Flow(level);
+  for (let i = 0; i < before; i++) flow.step();
+  level.ways.forEach((way) => way.slice(1).forEach((p, i) => lineTo(way[i], p).forEach(([x, y]) => flow.dig(x + 0.5, y + 0.5))));
+  let n = 0;
+  while (n < 900 && (flow.filled < flow.total * NEED || flow.ducks.includes(false))) { flow.step(); n += 1; }
+  return { steps: n, part: flow.filled / flow.total, ducks: flow.ducks.filter(Boolean).length };
+}
+// Good steam levels are rare: where the search may begin
+const STEAM_SEEDS = [157, 56, 1, 27, 51, 192, 12, 0];
+function goodLevel(group, k) {
+  for (let attempt = group === 4 ? STEAM_SEEDS[k] : 0; attempt < 400; attempt++) {
+    const level = makeLevel(group, k, attempt);
+    if (!level || (group === 2 && level.muds.length < 2)) continue;
+    // Steam is wild, so it has to work whenever the child starts to dig
+    if ((group === 4 ? [0, 9, 50, 171] : [0]).every((before) => { const { part, ducks } = trial(level, before); return part >= NEED && ducks === 3; })) return Object.assign(level, { attempt });
+  }
+  throw new Error(`No level ${group} ${k}`);
+}
+
+// ---------- Look: a glass box of sand, 8 wide and 9.6 tall ----------
+const CELL = 0.2;
+const PX = 12;
+const place = (x, y, z = 0.35) => [(x - W / 2) * CELL, (H / 2 - y) * CELL, z];
+
+Object.assign(Kit.TOYS, {
+  bathduck: (g) => {
+    Kit.add(g, Kit.ball(0.34), COLORS.yellow, [0, 0.3, 0], [0, 0, 0], [1.2, 0.8, 0.9]);
+    Kit.add(g, Kit.ball(0.24), COLORS.yellow, [0.16, 0.7, 0.04]);
+    Kit.add(g, Kit.cone(0.1, 0.24), COLORS.orange, [0.45, 0.68, 0.08], [0, 0, -Math.PI / 2]);
+    Kit.add(g, Kit.ball(0.05), INK, [0.24, 0.78, 0.23]);
+    Kit.add(g, Kit.cone(0.13, 0.28), COLORS.yellow, [-0.4, 0.46, 0], [0, 0, 0.9]);
+  },
+});
+
+function start(group, k, index) {
+  const level = goodLevel(group, k);
+  const flow = new Flow(level);
+  const rng = Kit.random(index + 5);
+  const canvas = document.createElement('canvas');
+  canvas.width = W * PX;
+  canvas.height = H * PX;
+  const g = canvas.getContext('2d');
+  const layer = () => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; return [c, c.getContext('2d')]; };
+  const [back, b] = layer();
+  const [sand, s] = layer();
+  const [front, f] = layer();
+  // Dark earth behind, sand in front of it that the finger wipes away
+  b.fillStyle = '#6b4a35';
+  b.fillRect(0, 0, back.width, back.height);
+  for (let i = 0; i < 260; i++) { b.fillStyle = i % 2 ? '#5d3f2c' : '#785640'; b.beginPath(); b.arc(rng.next() * back.width, rng.next() * back.height, 3 + rng.next() * 9, 0, 7); b.fill(); }
+  const shade = s.createLinearGradient(0, 0, 0, sand.height);
+  shade.addColorStop(0, '#f7cd7f');
+  shade.addColorStop(1, '#d99a54');
+  s.fillStyle = shade;
+  s.fillRect(0, 0, sand.width, sand.height);
+  for (let i = 0; i < 700; i++) { s.fillStyle = i % 3 ? '#e8b46a' : '#ffe0a0'; s.globalAlpha = 0.6; s.beginPath(); s.arc(rng.next() * sand.width, rng.next() * sand.height, 1.5 + rng.next() * 3.5, 0, 7); s.fill(); }
+  s.globalAlpha = 1;
+  const carve = (x0, y0, x1, y1, r = 0.8) => { s.globalCompositeOperation = 'destination-out'; s.beginPath(); s.roundRect(x0 * PX, y0 * PX, (x1 - x0 + 1) * PX, (y1 - y0 + 1) * PX, r * PX); s.fill(); s.globalCompositeOperation = 'source-over'; };
+  if (level.source) carve(...level.source);
+  if (level.hot) carve(...level.hot);
+  if (level.cold) carve(level.cold[0], 3, level.cold[2], 8);
+  level.muds.forEach(([x, y, r]) => { s.globalCompositeOperation = 'destination-out'; s.beginPath(); s.arc((x + 0.5) * PX, (y + 0.5) * PX, (r + 0.6) * PX, 0, 7); s.fill(); s.globalCompositeOperation = 'source-over'; });
+  carve(level.tub.x - 5, level.tub.y - 1, level.tub.x + 5, H, 1.5);
+  if (level.pipe) { const { from, to } = level.pipe; carve(from[0] - 2, from[1], from[0] + 2, from[1] + 1); carve(to[0] - 1, to[1], to[0] + 1, to[1] + 1); }
+  // Stones
+  level.stones.forEach(([x0, y0, x1, y1]) => {
+    f.fillStyle = '#5f6f92';
+    f.beginPath();
+    f.roundRect(x0 * PX, y0 * PX, (x1 - x0 + 1) * PX, (y1 - y0 + 1) * PX, 9);
+    f.fill();
+    f.fillStyle = '#8495bd';
+    f.beginPath();
+    f.roundRect(x0 * PX + 3, y0 * PX + 2, (x1 - x0 + 1) * PX - 6, (y1 - y0 + 1) * PX - 8, 7);
+    f.fill();
+    for (let x = x0 + 2; x < x1; x += 4) { f.fillStyle = '#6f80a8'; f.beginPath(); f.arc((x + rng.next()) * PX, (y0 + 0.9) * PX, 3 + rng.next() * 2, 0, 7); f.fill(); }
+  });
+  if (level.pipe) {
+    const { from, to } = level.pipe;
+    const [ax, ay, bx, by] = [(from[0] + 0.5) * PX, (from[1] + 1.4) * PX, (to[0] + 0.5) * PX, (to[1] + 0.4) * PX];
+    const tube = (color, width) => { f.strokeStyle = color; f.lineWidth = width; f.lineCap = 'butt'; f.beginPath(); f.moveTo(ax, ay); f.bezierCurveTo(ax, ay + 60, bx, by - 60, bx, by); f.stroke(); };
+    tube('#1f7a52', 42);
+    tube('#3fc97f', 32);
+    tube('#9cf0c0', 8);
+    [[ax, ay - 4], [bx, by - 2]].forEach(([x, y]) => { f.fillStyle = '#1f7a52'; f.beginPath(); f.roundRect(x - 32, y - 7, 64, 16, 7); f.fill(); });
+  }
+  if (level.cold) {
+    const [x0, , x1] = level.cold;
+    f.fillStyle = '#dff4ff';
+    for (let x = x0; x <= x1; x += 2.4) { f.beginPath(); f.arc(x * PX + 8, 2.6 * PX, 1.9 * PX, 0, 7); f.fill(); }
+    f.font = `${PX * 2.4}px sans-serif`;
+    f.textAlign = 'center';
+    [0.2, 0.5, 0.8].forEach((t) => f.fillText('❄️', (x0 + (x1 - x0) * t) * PX, 3.4 * PX));
+  }
+  if (level.hot) {
+    const [x0, , x1, y1] = level.hot;
+    f.font = `${PX * 2.6}px sans-serif`;
+    f.textAlign = 'center';
+    [0.18, 0.5, 0.82].forEach((t) => f.fillText('🔥', (x0 + (x1 - x0 + 1) * t) * PX, (y1 + 1.7) * PX));
+  }
+
+  const texture = new T.CanvasTexture(canvas);
+  texture.minFilter = T.LinearFilter;
+  Kit.add(world, Kit.box(W * CELL + 0.7, H * CELL + 0.7, 0.7, 0.2), 0x9a5b2e, [0, 0, -0.42]);
+  const pane = new T.Mesh(new T.PlaneGeometry(W * CELL, H * CELL), new T.MeshBasicMaterial({ map: texture }));
+  pane.position.z = 0.02;
+  world.add(pane);
+  [-1, 1].forEach((side) => Kit.add(world, Kit.box(0.35, H * CELL + 0.7, 0.35, 0.1), 0xc98246, [side * (W * CELL + 0.35) / 2, 0, 0.05]));
+  [-1, 1].forEach((side) => Kit.add(world, Kit.box(W * CELL + 0.7, 0.35, 0.35, 0.1), 0xc98246, [0, side * (H * CELL + 0.35) / 2, 0.05]));
+  Kit.toy('tree', undefined, world).position.set(-3.1, H * CELL / 2 + 0.33, -0.3);
+  Kit.toy('flower', undefined, world).position.set(3, H * CELL / 2 + 0.33, -0.3);
+
+  // ---------- Bath ----------
+  const bath = Kit.group(world, ...place(level.tub.x + 0.5, H - 0.4, 0.4));
+  const pal = Kit.toy('elephant', undefined, bath);
+  pal.scale.setScalar(0.95);
+  pal.position.set(0, 0.12, -0.1);
+  Kit.add(bath, Kit.box(1.75, 0.62, 0.5, 0.14), 0xffffff, [0, 0.3, 0.2]);
+  Kit.add(bath, Kit.box(1.95, 0.14, 0.62, 0.06), COLORS.pink, [0, 0.62, 0.2]);
+  const water = Kit.add(bath, Kit.box(1.5, 0.1, 0.44, 0.04), new T.MeshBasicMaterial({ color: 0x3aa7ff }), [0, 0.7, 0.24]);
+  water.visible = false;
+  const ducks = level.ducks.map(([x, y], i) => {
+    const d = Kit.toy('bathduck', undefined, world);
+    d.scale.setScalar(0.62);
+    d.position.set(...place(x + 0.5, y + 1.3, 0.25));
+    Kit.idle((t) => { if (!flow.ducks[i]) d.rotation.z = Math.sin(t * 2 + i * 2) * 0.12; });
+    return d;
+  });
+
+  // ---------- Play ----------
+  const meter = Kit.el('<div class="kit-meter" role="meter" aria-label="Bath"><i style="background:#3aa7ff"></i></div>');
+  let over = false;
+  let hints = 0;
+  let clock = 0;
+  let idleFor = 0;
+  let lastLeft = 0;
+  let lastFilled = 0;
+  let seen = 0;
+  let late = 0;
+  let track = 0;
+  function paint(time) {
+    g.drawImage(back, 0, 0);
+    const blob = (type, color, r) => {
+      g.fillStyle = color;
+      g.beginPath();
+      for (let i = 0; i < W * H; i++) if (flow.drops[i] === type) { const [x, y] = [((i % W) + 0.5) * PX, (Math.floor(i / W) + 0.5) * PX]; g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); }
+      g.fill();
+    };
+    blob(WATER, '#2b8fe6', PX * 0.86);
+    blob(WATER, '#4aa8f5', PX * 0.74);
+    blob(MUD, '#6f3f9e', PX * 0.86);
+    blob(MUD, '#9a62c9', PX * 0.55);
+    g.globalAlpha = 0.8;
+    blob(STEAM, '#eaf6ff', PX * (0.95 + Math.sin(time * 6) * 0.1));
+    g.globalAlpha = 1;
+    g.drawImage(sand, 0, 0);
+    g.drawImage(front, 0, 0);
+    if (track) {
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 6;
+      g.lineCap = 'round';
+      g.setLineDash([3, 17]);
+      g.lineDashOffset = -time * 30;
+      level.ways.forEach((way) => { g.beginPath(); way.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo']((x + 0.5) * PX, (y + 0.5) * PX)); g.stroke(); });
+      g.setLineDash([]);
+    }
+    texture.needsUpdate = true;
+  }
+  async function finish() {
+    over = true;
+    const n = flow.ducks.filter(Boolean).length;
+    Kit.sound('good');
+    Kit.hop(pal, 0.5, 420);
+    await Kit.wait(450);
+    // The ducks jump into the bath
+    ducks.forEach((d, i) => { if (flow.ducks[i]) Kit.to(d.position, { x: bath.position.x - 0.5 + i * 0.5, y: bath.position.y + 0.72, z: 0.95 }, 500, 'both'); });
+    await Kit.wait(700);
+    Kit.done(Math.max(1, Math.min(n, hints > 1 ? 2 : 3)));
+  }
+  async function again() {
+    over = true;
+    Kit.sound('oops');
+    Kit.say('The water is gone. Let us try again!', false);
+    await Kit.shake(pal, 0.08);
+    await Kit.wait(900);
+    Kit.play(index);
+  }
+  const fill = meter.firstChild;
+  Kit.idle((time, dt) => {
+    clock += dt;
+    while (clock > 0.022) { clock -= 0.022; if (!over) flow.step(); }
+    paint(time);
+    const part = Math.min(1, flow.filled / (flow.total * NEED));
+    fill.style.transform = `scaleX(${Math.max(0.03, part)})`;
+    water.visible = part > 0;
+    water.position.y = 0.52 + part * 0.2;
+    if (over) return;
+    flow.ducks.forEach((got, i) => {
+      if (got && !(seen & (1 << i))) {
+        seen |= 1 << i;
+        Kit.sound('good');
+        Kit.hop(ducks[i], 0.5, 420);
+        Kit.to(ducks[i].scale, { x: 0.85, y: 0.85, z: 0.85 }, 300, 'back');
+      }
+    });
+    if (flow.filled > lastFilled + 5) { lastFilled = flow.filled; Kit.sound('step'); }
+    const { left } = flow;
+    if (left !== lastLeft) { lastLeft = left; idleFor = 0; }
+    if (part >= 1) {
+      late += dt;
+      if (!flow.ducks.includes(false) || late > 2.5) finish();
+    } else if (flow.filled + left < flow.total * NEED) again();
+  });
+  let last = null;
+  function dig(event) {
+    if (over) return;
+    const p = Kit.pointOn(event, 'z', 0.02);
+    if (!p) return;
+    const [x, y] = [p.x / CELL + W / 2, H / 2 - p.y / CELL];
+    const from = last || [x, y];
+    let dug = false;
+    s.globalCompositeOperation = 'destination-out';
+    lineTo(from, [x, y]).forEach(([a, c]) => {
+      // The sand around the bath stays
+      if (c > level.tub.y + 1 && Math.abs(a - level.tub.x) < 7) return;
+      if (flow.dig(a, c)) dug = true;
+      s.beginPath();
+      s.arc(a * PX, c * PX, 1.85 * PX, 0, 7);
+      s.fill();
+    });
+    s.globalCompositeOperation = 'source-over';
+    last = [x, y];
+    if (dug && Math.random() < 0.3) Kit.sound('tap');
+  }
+  Kit.on({ down: (event) => { last = null; dig(event); }, move: dig, up: () => { last = null; } });
+  const hint = () => { if (over || track) return; hints += 1; track = 1; Kit.sound('pop'); Kit.say('Dig along the dots!', false); };
+  const row = Kit.tools([['🔄', 'Start again', () => { if (!over) Kit.play(index); }], ['💡', 'Show me the way', hint]]);
+  row.prepend(meter);
+  Kit.setTray(row);
+  Kit.view(W * CELL + 0.9, H * CELL + 1.5, [0, 0.3, 0], 0.06);
+  const TELL = ['Dig with your finger! Bring the water to the elephant.', 'Water cannot go through stone. Find the gap!', 'Keep the water away from the purple mud!', 'Water that goes into the pipe comes out below!', 'Steam goes up! The cold cloud turns it into water.'];
+  Kit.say(k && index ? 'Fill the bath, and wash the ducks on the way!' : TELL[group]);
+  Kit.debug = { level, flow, lineTo, hint };
+}
+
+Kit.start({
+  title: 'Splash', gesture: 'swipe', sky: ['#7fd4ff', '#fff1cc'],
+  groups: GROUPS, start,
+});
+</script>
+</body>
+</html>
