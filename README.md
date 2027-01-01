@@ -40,7 +40,7 @@ The site can be installed as an app and played with no internet, for example on 
 | --- | --- | --- |
 | Snake | Eat fruit and find the rainbow portal | Arcade |
 | Builder | Build a car or a balloon plane from wood, wheels, engines, fans and balloons, then roll or fly to the flag (24 courses) | Arcade |
-| Explore | Roam and drive freely in a world of blocks | Racing |
+| Explore | Roam and drive in a world of blocks, battle dinosaurs with a blaster, bow or sword, and face a giant one after two minutes | Racing |
 | Racing | Pick a car, motorbike, horse, UFO, rocket or train, then race and dodge dinosaurs | Racing |
 | Fishing | Catch fish and collect every kind | Sports |
 | Football | Kick the ball into the goal | Sports |

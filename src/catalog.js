@@ -54,7 +54,7 @@ const GAME_META = {
   '3d_map_goaround.html': {
     name: 'Explore',
     emoji: '🚗',
-    description: 'Roam freely in 360°, drive a Turbo Kart, jump around, and collect 50 stars across 3 voxel worlds.',
+    description: 'Roam 3 voxel worlds on foot or in a Turbo Kart, collect 50 stars, and take on dinosaurs with a blaster, bow or sword until the giant one arrives.',
     ui: { settings: [['#menu-btn', 'Change map', true], ['#hud-kart-btn', 'Kart', true], ['#sound-btn', 'Sound']] },
   },
   'racing.html': {

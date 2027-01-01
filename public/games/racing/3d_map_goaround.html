@@ -70,6 +70,50 @@
     .hint-hand {
       animation: floatHint 1.4s ease-in-out infinite;
     }
+
+    /* Battle controls: weapons above, the big attack button under the right thumb */
+    #touch-actions { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 20; }
+    #touch-actions:not(.hidden) { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+    #touch-actions .row { display: flex; align-items: flex-end; gap: 12px; }
+    .fight-btn {
+      display: grid; place-items: center; width: 66px; height: 66px; padding: 0; border-radius: 50%;
+      font-size: 30px; line-height: 1; cursor: pointer; touch-action: none;
+    }
+    #btn-turbo-touch { background: #fbbf24; }
+    #btn-jump-touch { background: #34d399; }
+    #btn-attack { width: 100px; height: 100px; font-size: 48px; background: #fb7185; }
+    .weapon-btn { width: 60px; height: 60px; border-radius: 18px; background: #fff; }
+    .weapon-btn[aria-pressed='true'] { background: #fde047; transform: translateY(-4px); box-shadow: 0 9px 0 #1e293b; }
+    #heart-row { font-size: 15px; line-height: 1.2; letter-spacing: 1px; white-space: nowrap; }
+
+    /* Fills up while the giant is on its way, then shows its strength */
+    #boss-bar { position: fixed; top: 92px; left: 50%; z-index: 20; display: flex; align-items: center; width: min(340px, 62vw); transform: translateX(-50%); pointer-events: none; }
+    #boss-bar[hidden], #hud.hidden ~ #boss-bar { display: none; }
+    #boss-bar > span { position: relative; z-index: 1; margin-right: -16px; font-size: 34px; line-height: 1; }
+    #boss-bar > div { flex: 1; height: 18px; overflow: hidden; border: 3px solid #1e293b; border-radius: 99px; background: #fff; }
+    #boss-fill { height: 100%; width: 0; background: #fbbf24; }
+    #boss-bar.here > span { font-size: 46px; }
+    #boss-bar.here > div { height: 24px; }
+    #boss-bar.here #boss-fill { background: #ef4444; transition: width 0.2s; }
+    #boss-arrow { position: fixed; top: 42%; right: 14px; z-index: 20; padding: 8px 12px; font-size: 30px; font-weight: 700; pointer-events: none; }
+    #boss-arrow.left { right: auto; left: 14px; }
+    #boss-arrow[hidden], #boss-arrow.left .r, #boss-arrow:not(.left) .l { display: none; }
+    #toast-wrap { top: 150px; }
+    #touch-hint { bottom: 240px; }
+    .win-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    #keep-btn { flex: 1 0 100%; }
+
+    @media (min-width: 900px) { #boss-bar { top: 24px; left: auto; right: 90px; transform: none; } }
+    @media (max-height: 480px) {
+      #touch-actions:not(.hidden) { gap: 10px; }
+      #btn-attack { width: 84px; height: 84px; font-size: 40px; }
+      .weapon-btn { width: 52px; height: 52px; font-size: 26px; }
+      #hud .hud-extra { display: none; }
+      #touch-hint { bottom: 170px; }
+      #boss-arrow { top: 84px; }
+      #boss-bar { top: 18px; left: auto; right: 78px; width: min(300px, 36vw); transform: none; }
+      #toast-wrap { top: 76px; }
+    }
   </style>
   <!-- After the styles above, the same order the Tailwind CDN used -->
   <link rel="stylesheet" href="/assets/vendor/tailwind.css" />
@@ -84,6 +128,7 @@
       <span class="text-2xl">⭐</span>
       <div>
         <div id="score-text" class="text-xl font-bold text-slate-900 leading-tight">0 / 50</div>
+        <div id="heart-row" role="img"></div>
       </div>
       <div class="hud-extra w-28 sm:w-40 h-4 bg-slate-200 rounded-full border-2 border-slate-800 overflow-hidden">
         <div id="progress-bar" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
@@ -118,16 +163,22 @@
     </div>
   </div>
 
-  <!-- Right Action Buttons for iPad/Touch -->
-  <div id="touch-actions" class="fixed right-5 bottom-7 z-20 flex flex-col gap-3 hidden">
-    <button id="btn-turbo-touch" class="voxel-btn bg-amber-400 text-slate-950 font-bold w-20 h-20 rounded-full flex flex-col items-center justify-center text-xs leading-tight">
-      <span class="text-2xl">🏎️</span>
-      <span>KART</span>
-    </button>
-    <button id="btn-jump-touch" class="voxel-btn bg-emerald-400 text-slate-950 font-bold w-20 h-20 rounded-full flex flex-col items-center justify-center text-xs leading-tight">
-      <span class="text-2xl">⬆️</span>
-      <span>JUMP</span>
-    </button>
+  <!-- The giant: on its way, its strength, and which side it is on -->
+  <div id="boss-bar" role="img" aria-label="Giant dinosaur" hidden><span>🦖</span><div><div id="boss-fill"></div></div></div>
+  <div id="boss-arrow" class="voxel-card" hidden><span class="l">◀ </span>🦖<span class="r"> ▶</span></div>
+
+  <!-- Right action buttons: weapons, kart, jump and attack -->
+  <div id="touch-actions" class="hidden">
+    <div class="row" role="group" aria-label="Weapon">
+      <button type="button" class="voxel-btn fight-btn weapon-btn" data-weapon="blaster" aria-label="Blaster" aria-pressed="true">🔫</button>
+      <button type="button" class="voxel-btn fight-btn weapon-btn" data-weapon="bow" aria-label="Bow" aria-pressed="false">🏹</button>
+      <button type="button" class="voxel-btn fight-btn weapon-btn" data-weapon="sword" aria-label="Sword" aria-pressed="false">🗡️</button>
+    </div>
+    <div class="row">
+      <button type="button" id="btn-turbo-touch" class="voxel-btn fight-btn" aria-label="Kart">🏎️</button>
+      <button type="button" id="btn-jump-touch" class="voxel-btn fight-btn" aria-label="Jump">⬆️</button>
+      <button type="button" id="btn-attack" class="voxel-btn fight-btn" aria-label="Attack"><span>🔫</span></button>
+    </div>
   </div>
 
   <!-- Start / Setup Modal -->
@@ -157,12 +208,13 @@
   <!-- Victory Modal -->
   <div id="victory-overlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/35">
     <div class="voxel-card w-full max-w-md p-6 text-center">
-      <div class="text-6xl mb-2">🏆</div>
+      <div id="victory-icon" class="text-6xl mb-2">🏆</div>
       <h2 class="text-3xl font-bold text-slate-900">Amazing Job!</h2>
-      <p class="text-slate-600 font-medium mt-1 mb-5">
-        You collected all <span class="text-amber-500 font-bold">50 golden stars</span> in the 3D Voxel world!
-      </p>
-      <div class="flex gap-3">
+      <p id="victory-text" class="text-slate-600 font-medium mt-1 mb-5"></p>
+      <div class="win-row">
+        <button id="keep-btn" class="voxel-btn bg-amber-400 text-slate-950 font-bold py-3 text-lg">
+          ▶️ Keep Exploring
+        </button>
         <button id="replay-btn" class="voxel-btn flex-1 bg-emerald-400 text-slate-950 font-bold py-3 text-lg">
           🔄 Play Again
         </button>
@@ -271,6 +323,30 @@
           playTone(135, 0.32, 'sawtooth', 0.12, 58);
           setTimeout(() => playTone(98, 0.28, 'triangle', 0.14, 48), 180);
           setTimeout(() => playTone(115, 0.24, 'sawtooth', 0.1, 52), 390);
+        },
+        pew() {
+          playTone(880, 0.1, 'square', 0.045, 300);
+        },
+        bow() {
+          playTone(240, 0.12, 'triangle', 0.13, 620);
+        },
+        slash() {
+          playTone(900, 0.14, 'sawtooth', 0.045, 180);
+        },
+        hit() {
+          playTone(320, 0.08, 'square', 0.07, 150);
+        },
+        poof() {
+          playTone(300, 0.2, 'triangle', 0.13, 900);
+        },
+        hurt() {
+          playTone(420, 0.25, 'triangle', 0.14, 140);
+        },
+        heart() {
+          playTone(700, 0.2, 'sine', 0.13, 1200);
+        },
+        stomp() {
+          playTone(95, 0.45, 'sine', 0.3, 34);
         },
         milestone() {
           const notes = [523, 659, 784, 1046];
@@ -442,6 +518,7 @@
     const particleItems = [];
     const confettiItems = [];
     const waterMeshes = [];
+    const propItems = [];
     const bridgeZones = [];
     const lakeZones = [];
     let splashCooldown = 0;
@@ -509,8 +586,13 @@
 
       const leftArm = makeBox(0.42, 1.05, 0.45, palette.trim, 1.8);
       leftArm.position.set(-0.8, 1.8, 0);
-      const rightArm = makeBox(0.42, 1.05, 0.45, palette.trim, 1.8);
-      rightArm.position.set(0.8, 1.8, 0);
+      // Turns at the shoulder, so the weapon in the hand swings with it
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.8, 2.25, 0);
+      rightArm.rotation.x = -1.2;
+      player.hand = new THREE.Group();
+      rightArm.add(makeBox(0.42, 1.05, 0.45, palette.trim, -0.45), player.hand);
+      holdWeapon();
 
       const leftLeg = makeBox(0.48, 1.1, 0.52, 0x1e293b, 0.55);
       leftLeg.position.set(-0.3, 0.55, 0);
@@ -523,7 +605,8 @@
       player.leftLeg = leftLeg;
       player.rightLeg = rightLeg;
 
-      player.body.add(torso, stripe, head, eyeL, eyeR, cap, leftArm, rightArm, leftLeg, rightLeg);
+      player.body.rotation.y = 0;
+      player.body.add(slashArc, torso, stripe, head, eyeL, eyeR, cap, leftArm, rightArm, leftLeg, rightLeg);
 
       // Blocky Turbo Kart
       const chassis = makeBox(1.9, 0.55, 2.9, palette.kart, 0.65);
@@ -560,6 +643,7 @@
     function buildWorld(mapKey) {
       worldGroup.clear();
       waterMeshes.length = 0;
+      propItems.length = 0;
       bridgeZones.length = 0;
       lakeZones.length = 0;
 
@@ -676,6 +760,12 @@
         bridgeZones.push({ x: bx, z: bz, halfW: bw / 2, halfD: bd / 2 });
       });
 
+      // Land beyond the fence, so the world does not end in the sky
+      const beyond = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), matB);
+      beyond.rotation.x = -Math.PI / 2;
+      beyond.position.y = -2.3;
+      worldGroup.add(beyond);
+
       // Perimeter voxel fence
       for (let i = -ARENA_HALF; i <= ARENA_HALF; i += 12) {
         const postN = makeBox(2.4, 2.8, 2.4, cfg.accent, 1.4);
@@ -696,8 +786,12 @@
         [124, -48, 26], [126, 18, 34], [116, 102, 30],
         [-70, 124, 28], [28, 125, 32], [85, 122, 24]
       ];
-      mountainSpots.forEach(([mx, mz, mh]) => {
-        const baseW = 30 + (mh % 12);
+      // Far enough out that neither the player nor the camera ends up inside one
+      mountainSpots.forEach(([sx, sz, sh]) => {
+        const mx = sx * 1.34;
+        const mz = sz * 1.34;
+        const mh = sh * 1.25;
+        const baseW = (30 + (sh % 12)) * 1.25;
         const base = makeBox(baseW, mh * 0.45, baseW, cfg.mountainMid, mh * 0.225);
         base.position.set(mx, mh * 0.225, mz);
         const midW = baseW * 0.68;
@@ -750,6 +844,7 @@
         }
         prop.position.set(x, 0, z);
         worldGroup.add(prop);
+        propItems.push(prop);
       }
 
       // Big voxel sun
@@ -793,6 +888,50 @@
       }
     }
 
+    function makeDino(color, giant = false) {
+      const dino = new THREE.Group();
+      const body = makeBox(1.8, 1.7, 2.8, color, 1.8);
+      const head = makeBox(1.4, 1.4, 1.7, color, 3.3);
+      head.position.z = 1.45;
+      const eyeL = makeBox(0.22, 0.25, 0.14, 0x0f172a, 3.5);
+      eyeL.position.set(-0.45, 3.5, 2.31);
+      const eyeR = makeBox(0.22, 0.25, 0.14, 0x0f172a, 3.5);
+      eyeR.position.set(0.45, 3.5, 2.31);
+
+      const tail = makeBox(1.0, 1.0, 2.1, color, 1.5);
+      tail.position.z = -2.2;
+
+      // Yellow dorsal voxel spikes
+      for (let s = 0; s < 3; s++) {
+        const spike = makeBox(0.65, 0.7, 0.65, 0xfacc15, 2.95);
+        spike.position.z = -0.8 + s * 1.0;
+        dino.add(spike);
+      }
+
+      const legs = [[-0.65, 0.9], [0.65, 0.9], [-0.65, -0.9], [0.65, -0.9]].map(([x, z]) => {
+        const leg = makeBox(0.55, 1.1, 0.55, color, 0.55);
+        leg.position.set(x, 0.55, z);
+        return leg;
+      });
+      dino.add(body, head, eyeL, eyeR, tail, ...legs);
+
+      if (giant) {
+        // Belly, grin, horns, angry brows, arms and a club tail make the giant one of a kind
+        const part = (w, h, d, tint, x, y, z) => { const m = makeBox(w, h, d, tint); m.position.set(x, y, z); dino.add(m); return m; };
+        part(1.3, 1.2, 0.1, 0xc4b5fd, 0, 1.75, 1.42).receiveShadow = false;
+        part(1.42, 0.16, 0.1, 0x3b0764, 0, 2.95, 2.3);
+        [-0.5, -0.17, 0.17, 0.5].forEach((x) => part(0.18, 0.2, 0.12, 0xffffff, x, 2.82, 2.33));
+        part(1.5, 1.3, 1.4, 0x6d28d9, 0, 1.5, -2.2);
+        part(1.5, 1.4, 1.2, 0xfacc15, 0, 1.6, -3.4);
+        [-1, 1].forEach((s) => {
+          part(0.34, 0.9, 0.34, 0xfde68a, s * 0.55, 4.35, 1.2);
+          part(0.55, 0.16, 0.16, 0xfacc15, s * 0.45, 3.78, 2.34).rotation.z = s * 0.45;
+          part(0.35, 0.35, 0.9, color, s * 1.0, 2.1, 1.5);
+        });
+      }
+      return { mesh: dino, legs };
+    }
+
     function spawnDinosaurs() {
       dinosGroup.clear();
       dinoItems.length = 0;
@@ -800,45 +939,28 @@
       const dinoColors = [0x22c55e, 0xf97316, 0xa855f7];
       for (let i = 0; i < 14; i++) {
         const color = dinoColors[i % dinoColors.length];
-        const dino = new THREE.Group();
-
-        const body = makeBox(1.8, 1.7, 2.8, color, 1.8);
-        const head = makeBox(1.4, 1.4, 1.7, color, 3.3);
-        head.position.z = 1.45;
-        const eyeL = makeBox(0.22, 0.25, 0.14, 0x0f172a, 3.5);
-        eyeL.position.set(-0.45, 3.5, 2.31);
-        const eyeR = makeBox(0.22, 0.25, 0.14, 0x0f172a, 3.5);
-        eyeR.position.set(0.45, 3.5, 2.31);
-
-        const tail = makeBox(1.0, 1.0, 2.1, color, 1.5);
-        tail.position.z = -2.2;
-
-        // Yellow dorsal voxel spikes
-        for (let s = 0; s < 3; s++) {
-          const spike = makeBox(0.65, 0.7, 0.65, 0xfacc15, 2.95);
-          spike.position.z = -0.8 + s * 1.0;
-          dino.add(spike);
-        }
-
-        const legFL = makeBox(0.55, 1.1, 0.55, color, 0.55);
-        legFL.position.set(-0.65, 0.55, 0.9);
-        const legFR = makeBox(0.55, 1.1, 0.55, color, 0.55);
-        legFR.position.set(0.65, 0.55, 0.9);
-        const legBL = makeBox(0.55, 1.1, 0.55, color, 0.55);
-        legBL.position.set(-0.65, 0.55, -0.9);
-        const legBR = makeBox(0.55, 1.1, 0.55, color, 0.55);
-        legBR.position.set(0.65, 0.55, -0.9);
-
-        dino.add(body, head, eyeL, eyeR, tail, legFL, legFR, legBL, legBR);
-
+        const { mesh, legs } = makeDino(color);
         const angle = (i / 14) * Math.PI * 2;
         const radius = 32 + (i % 4) * 20;
-        dino.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-        dinosGroup.add(dino);
+        mesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+        dinosGroup.add(mesh);
+
+        // Strength bar over the head, seen once the dinosaur has been hit
+        const bar = new THREE.Group();
+        const barFill = glowBox(2.5, 0.34, 0.1, 0x22c55e);
+        barFill.position.z = 0.08;
+        bar.add(glowBox(2.8, 0.6, 0.1, 0x1e293b), barFill);
+        bar.position.y = 5;
+        bar.visible = false;
+        mesh.add(bar);
 
         dinoItems.push({
-          mesh: dino,
-          legs: [legFL, legFR, legBL, legBR],
+          mesh, legs, color, bar, barFill,
+          scale: 1,
+          hp: DINO_HP,
+          push: new THREE.Vector3(),
+          flash: 0,
+          gone: false,
           dirAngle: angle + Math.PI / 2,
           speed: 3.8 + (i % 3) * 1.1,
           turnTimer: 1.5 + i * 0.5,
@@ -851,7 +973,7 @@
     function spawnParticles(pos, color = 0xfacc15, count = 12) {
       if (window.IQ?.calm) return;
       for (let i = 0; i < count; i++) {
-        const box = makeBox(0.42, 0.42, 0.42, color, 0);
+        const box = glowBox(0.42, 0.42, 0.42, color);
         box.position.copy(pos);
         particlesGroup.add(box);
         const ang = Math.random() * Math.PI * 2;
@@ -946,6 +1068,7 @@
       buildPlayerRig();
       spawnStars();
       spawnDinosaurs();
+      resetFight();
       updateScoreUI();
 
       document.getElementById('start-overlay').classList.add('hidden');
@@ -965,6 +1088,13 @@
     function returnToMenu() {
       gameState = 'menu';
       dinoCutscene = null;
+      clearShots();
+      removeBoss();
+      dinosGroup.clear();
+      dinoItems.length = 0;
+      player.root.visible = true;
+      player.body.rotation.y = 0;
+      bossBar.hidden = true;
       document.getElementById('hud').classList.add('hidden');
       document.getElementById('touch-actions').classList.add('hidden');
       document.getElementById('touch-hint').classList.add('hidden');
@@ -1070,6 +1200,8 @@
         e.preventDefault();
         triggerJump();
       }
+      const pick = { Digit1: 'blaster', Digit2: 'bow', Digit3: 'sword' }[e.code];
+      if (pick) pickWeapon(pick);
       if (e.code === 'KeyE' && gameState === 'playing') {
         toggleKartMode();
       }
@@ -1097,6 +1229,566 @@
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
+
+    // =========================================================================
+    // 5b. DINO BATTLE: weapons, hearts and the giant boss
+    // =========================================================================
+    const WEAPONS = {
+      blaster: { icon: '🔫', name: 'Blaster', wait: 0.24, damage: 1, range: 52, speed: 62 },
+      bow: { icon: '🏹', name: 'Bow', wait: 0.7, damage: 3, range: 75, speed: 74 },
+      sword: { icon: '🗡️', name: 'Sword', wait: 0.45, damage: 3, range: 5.5 }
+    };
+    const MAX_HEARTS = 5;
+    const DINO_HP = 3;
+    const BOSS_AFTER = 120; // seconds of play before the giant arrives
+    const BOSS_HP = 120;
+    const BOSS_SCALE = 5.5;
+
+    const shots = []; // { mesh, vel, damage, life, foe, target, hit }
+    const hearts = []; // pickups left by beaten dinosaurs
+    const waves = []; // stomp rings that roll over the ground
+    const fight = {
+      weapon: 'blaster', button: false, wait: 0, swing: 1, aim: 0, aimTime: 0,
+      hearts: MAX_HEARTS, safe: 4, beaten: 0, time: 0, warned: false, shake: 0, boss: null, bossDone: false
+    };
+    const attackBtn = document.getElementById('btn-attack');
+    const bossBar = document.getElementById('boss-bar');
+    const bossFill = document.getElementById('boss-fill');
+    const bossArrow = document.getElementById('boss-arrow');
+
+    // Shared by every shot and every bit of confetti, so long battles stay light
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+    const glowMats = new Map();
+    function glowBox(w, h, d, color) {
+      if (!glowMats.has(color)) glowMats.set(color, new THREE.MeshBasicMaterial({ color }));
+      const mesh = new THREE.Mesh(unitBox, glowMats.get(color));
+      mesh.scale.set(w, h, d);
+      return mesh;
+    }
+    const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
+
+    // The arm points along -Y, so weapons are built along -Y with "up" on +Z
+    function buildWeapon(kind) {
+      const g = new THREE.Group();
+      if (kind === 'blaster') {
+        g.add(at(makeBox(0.42, 1.3, 0.5, 0x22d3ee), 0, -0.45, 0.12), at(makeBox(0.3, 0.5, 0.3, 0xf97316), 0, -1.3, 0.16),
+          at(makeBox(0.46, 0.3, 0.3, 0xfacc15), 0, -0.2, 0.5), at(makeBox(0.28, 0.3, 0.6, 0x1e293b), 0, 0, -0.25));
+      } else if (kind === 'bow') {
+        const wood = 0xb45309;
+        g.add(at(makeBox(0.22, 0.24, 0.9, wood), 0, -0.3, 0));
+        [1, -1].forEach((s) => {
+          const limb = at(makeBox(0.2, 0.22, 1.05, wood), 0, -0.1, s * 0.85);
+          limb.rotation.x = s * 0.45;
+          g.add(limb, at(makeBox(0.24, 0.26, 0.24, 0xfacc15), 0, 0.14, s * 1.32));
+        });
+        g.add(at(glowBox(0.05, 0.05, 2.6, 0xffffff), 0, 0.14, 0), at(makeBox(0.1, 1.5, 0.1, 0xfde68a), 0, -0.5, 0), at(makeBox(0.24, 0.3, 0.24, 0xef4444), 0, -1.3, 0));
+      } else {
+        g.add(at(makeBox(0.24, 0.24, 0.7, 0x92400e), 0, 0, 0), at(makeBox(0.95, 0.3, 0.22, 0xfacc15), 0, 0, 0.42),
+          at(makeBox(0.34, 0.16, 2.1, 0xe0f2fe), 0, 0, 1.55), at(makeBox(0.2, 0.14, 0.35, 0x7dd3fc), 0, 0, 2.7));
+      }
+      g.position.y = -1;
+      return g;
+    }
+
+    function holdWeapon() {
+      if (!player.hand) return;
+      player.hand.clear();
+      player.hand.add(buildWeapon(fight.weapon));
+    }
+
+    function pickWeapon(kind) {
+      fight.weapon = kind;
+      fight.swing = 1;
+      holdWeapon();
+      attackBtn.firstElementChild.textContent = WEAPONS[kind].icon;
+      attackBtn.setAttribute('aria-label', `Attack with the ${WEAPONS[kind].name}`);
+      document.querySelectorAll('.weapon-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.weapon === kind)));
+    }
+
+    function showHearts() {
+      const row = document.getElementById('heart-row');
+      row.textContent = '❤️'.repeat(fight.hearts) + '🤍'.repeat(MAX_HEARTS - fight.hearts);
+      row.setAttribute('aria-label', `${fight.hearts} of ${MAX_HEARTS} hearts`);
+    }
+
+    function clearShots() {
+      [shots, hearts, waves].forEach((list) => {
+        list.forEach((item) => scene.remove(item.mesh));
+        list.length = 0;
+      });
+    }
+
+    function removeBoss() {
+      if (fight.boss) scene.remove(fight.boss.mesh);
+      fight.boss = null;
+      bossArrow.hidden = true;
+    }
+
+    function resetFight() {
+      clearShots();
+      removeBoss();
+      Object.assign(fight, { button: false, wait: 0, swing: 1, aimTime: 0, hearts: MAX_HEARTS, safe: 4, beaten: 0, time: 0, warned: false, shake: 0, bossDone: false });
+      player.root.visible = true;
+      camOrbit.distance = 13.5;
+      showHearts();
+      bossBar.hidden = false;
+      bossBar.classList.remove('here');
+      bossFill.style.width = '0%';
+    }
+
+    const foes = () => {
+      const list = dinoItems.filter((d) => !d.gone);
+      if (fight.boss && fight.boss.mode !== 'drop' && fight.boss.mode !== 'beaten') list.push(fight.boss);
+      return list;
+    };
+    const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const angleTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+    const turnBetween = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+    // Little children cannot aim and drive at once, so the nearest dinosaur is picked for them
+    function findTarget(range) {
+      let best = null;
+      let bestScore = Infinity;
+      foes().forEach((f) => {
+        const gap = flatDistance(f.mesh.position, player.pos) - 1.8 * f.scale;
+        if (gap > range) return;
+        const score = gap + Math.abs(turnBetween(angleTo(player.pos, f.mesh.position), player.yaw)) * 7;
+        if (score < bestScore) { bestScore = score; best = f; }
+      });
+      return best;
+    }
+
+    function attack() {
+      const w = WEAPONS[fight.weapon];
+      fight.wait = w.wait;
+      fight.swing = 0;
+      const target = findTarget(w.range);
+      fight.aim = target ? angleTo(player.pos, target.mesh.position) : player.yaw;
+      fight.aimTime = 0.5;
+      if (fight.weapon === 'sword') {
+        SoundFX.slash();
+        foes().forEach((f) => {
+          if (flatDistance(f.mesh.position, player.pos) - 1.8 * f.scale > w.range) return;
+          if (Math.abs(turnBetween(angleTo(player.pos, f.mesh.position), fight.aim)) > 1.25) return;
+          hitFoe(f, w.damage, 20);
+        });
+        return;
+      }
+      const from = player.pos.clone().add(new THREE.Vector3(Math.sin(fight.aim) * 1.8, useKart ? 2.7 : 2.3, Math.cos(fight.aim) * 1.8));
+      const to = target ? target.mesh.position.clone().setY(target.mesh.position.y + 2.1 * target.scale)
+        : from.clone().add(new THREE.Vector3(Math.sin(fight.aim), 0, Math.cos(fight.aim)));
+      const mesh = new THREE.Group();
+      if (fight.weapon === 'bow') {
+        SoundFX.bow();
+        mesh.add(glowBox(0.16, 0.16, 2.2, 0xfde68a), at(glowBox(0.42, 0.42, 0.5, 0xef4444), 0, 0, 1.2), at(glowBox(0.6, 0.12, 0.5, 0xffffff), 0, 0, -1));
+      } else {
+        SoundFX.pew();
+        mesh.add(glowBox(0.45, 0.45, 1.3, 0x67e8f9), glowBox(0.24, 0.24, 1.7, 0xffffff));
+      }
+      mesh.position.copy(from);
+      scene.add(mesh);
+      shots.push({ mesh, vel: to.sub(from).normalize().multiplyScalar(w.speed), damage: w.damage, life: w.range / w.speed + 0.25, target });
+    }
+
+    function paintFoe(f, lit) {
+      f.mesh.traverse((part) => { if (part.material?.emissive) part.material.emissive.setHex(lit ? 0x888888 : f.glow || 0); });
+    }
+
+    function hitFoe(f, damage, push = 9) {
+      if (f.gone || f.hp <= 0) return;
+      f.hp = Math.max(0, f.hp - damage);
+      f.flash = 0.1;
+      paintFoe(f, true);
+      SoundFX.hit();
+      const top = f.mesh.position.clone().setY(f.mesh.position.y + 2.4 * f.scale);
+      if (f === fight.boss) {
+        const toward = player.pos.clone().sub(top).setY(0).normalize();
+        spawnParticles(top.addScaledVector(toward, 1.6 * f.scale), 0xfacc15, 4);
+        showBossBar();
+        // A heart falls out at each quarter, just when it is needed
+        const quarter = Math.floor((f.hp / BOSS_HP) * 4);
+        if (quarter < f.quarter && f.hp > 0) {
+          f.quarter = quarter;
+          dropHeart(player.pos.clone().addScaledVector(toward, 7));
+        }
+        if (!f.hp) beatBoss();
+        return;
+      }
+      spawnParticles(top, 0xffffff, 4);
+      const away = angleTo(player.pos, f.mesh.position);
+      f.push.set(Math.sin(away) * push, 0, Math.cos(away) * push);
+      f.bar.visible = true;
+      f.barFill.scale.x = Math.max(0.01, 2.5 * (f.hp / DINO_HP));
+      f.barFill.position.x = -1.25 + f.barFill.scale.x / 2;
+      if (f.hp) return;
+      f.gone = true;
+      f.fade = 0.45;
+      f.back = 16;
+      f.bar.visible = false;
+      fight.beaten += 1;
+      SoundFX.poof();
+      spawnParticles(top, f.color, 14);
+      spawnParticles(top, 0xfacc15, 8);
+      if (fight.beaten % 3 === 0) dropHeart(f.mesh.position);
+    }
+
+    function dropHeart(where) {
+      const g = new THREE.Group();
+      const red = 0xf43f5e;
+      g.add(at(glowBox(0.8, 0.8, 0.6, red), -0.45, 0.35, 0), at(glowBox(0.8, 0.8, 0.6, red), 0.45, 0.35, 0), at(glowBox(1.1, 0.7, 0.6, red), 0, -0.2, 0), at(glowBox(0.5, 0.5, 0.6, red), 0, -0.7, 0));
+      const edge = ARENA_HALF - 5;
+      g.position.set(Math.max(-edge, Math.min(edge, where.x)), 1.8, Math.max(-edge, Math.min(edge, where.z)));
+      scene.add(g);
+      hearts.push({ mesh: g });
+    }
+
+    // Losing a heart gives a push and a short rest from harm; the last one ends the round
+    function hurtPlayer(by, push = 20) {
+      if (gameState !== 'playing' || fight.safe > 0) return;
+      fight.hearts -= 1;
+      showHearts();
+      const from = by.mesh.position;
+      if (fight.hearts <= 0) {
+        clearShots();
+        fight.button = false;
+        triggerDinoLoseCutscene(by);
+        return;
+      }
+      SoundFX.hurt();
+      fight.safe = 2.5;
+      const away = angleTo(from, player.pos);
+      player.bounceVel.set(Math.sin(away) * push, 0, Math.cos(away) * push);
+      spawnParticles(player.pos.clone().setY(player.pos.y + 2), 0xf43f5e, 8);
+    }
+
+    // ---------- The giant ----------
+    function showBossBar() {
+      bossBar.classList.toggle('here', Boolean(fight.boss));
+      const part = fight.boss ? fight.boss.hp / BOSS_HP : Math.min(1, fight.time / BOSS_AFTER);
+      bossFill.style.width = `${part * 100}%`;
+    }
+
+    function callBoss() {
+      const made = makeDino(0x7c3aed, true);
+      // It lands in front of the player, on the side with the most room
+      const way = Math.hypot(player.pos.x, player.pos.z) > 50 ? angleTo(player.pos, { x: 0, z: 0 }) : player.yaw;
+      made.mesh.scale.setScalar(BOSS_SCALE);
+      made.mesh.position.set(player.pos.x + Math.sin(way) * 42, 95, player.pos.z + Math.cos(way) * 42);
+      made.mesh.rotation.y = way + Math.PI;
+      scene.add(made.mesh);
+      fight.boss = { ...made, scale: BOSS_SCALE, hp: BOSS_HP, quarter: 4, mode: 'drop', timer: 0, velY: 0, next: 'stomp', walkPhase: 0, flash: 0 };
+      SoundFX.dinoRoar();
+      showToast('🦖 GIANT DINO!', 'bg-rose-400');
+      if (SoundFX.isEnabled()) window.IQ?.speak('Giant dinosaur!');
+      showBossBar();
+    }
+
+    function addWave(where) {
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(where.x, 0.9, where.z);
+      scene.add(mesh);
+      waves.push({ mesh, r: 7 });
+    }
+
+    function thud(b) {
+      SoundFX.stomp();
+      fight.shake = 0.5;
+      spawnParticles(b.mesh.position.clone().setY(0.5), MAPS[currentMapKey].sand, 16);
+    }
+
+    function spitFire(b) {
+      SoundFX.dinoFire();
+      const face = b.mesh.rotation.y;
+      const mouth = b.mesh.position.clone().add(new THREE.Vector3(Math.sin(face) * 2.4 * b.scale, 3.1 * b.scale, Math.cos(face) * 2.4 * b.scale));
+      [-0.3, 0, 0.3].forEach((turn) => {
+        const aim = player.pos.clone().sub(b.mesh.position).setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(b.mesh.position);
+        aim.y = 0.5;
+        const mesh = new THREE.Group();
+        mesh.add(glowBox(2.4, 2.4, 2.4, 0xf97316), glowBox(3, 1.5, 1.5, 0xfacc15), glowBox(1.5, 3, 1.5, 0xef4444));
+        mesh.position.copy(mouth);
+        scene.add(mesh);
+        shots.push({ mesh, vel: aim.sub(mouth).normalize().multiplyScalar(24), life: 5, foe: b });
+      });
+    }
+
+    function updateBoss(dt) {
+      const b = fight.boss;
+      if (!b) return;
+      const pos = b.mesh.position;
+      b.timer += dt;
+      if (b.mode === 'drop') {
+        b.velY -= 60 * dt;
+        pos.y += b.velY * dt;
+        if (pos.y <= 0) {
+          pos.y = 0;
+          b.mode = 'walk';
+          b.timer = 0;
+          thud(b);
+          addWave(pos);
+          SoundFX.dinoRoar();
+        }
+        return;
+      }
+      if (b.mode === 'beaten') {
+        b.mesh.rotation.z = Math.min(1.5, b.timer * 1.4);
+        b.mesh.scale.setScalar(BOSS_SCALE * Math.max(0.01, 1 - Math.max(0, b.timer - 1.2)));
+        if (b.timer > 2.3) {
+          removeBoss();
+          showBossBar();
+          bossBar.hidden = true;
+          showVictory('You beat the giant dinosaur!', '🦖🏆');
+        }
+        return;
+      }
+      if (gameState !== 'playing') return;
+      const gap = flatDistance(pos, player.pos);
+      const off = turnBetween(angleTo(pos, player.pos), b.mesh.rotation.y);
+      b.mesh.rotation.y += off * Math.min(1, dt * 2.2);
+      if (b.mode === 'walk') {
+        if (gap > 19) {
+          b.walkPhase += dt * 5;
+          pos.x += Math.sin(b.mesh.rotation.y) * 7 * dt;
+          pos.z += Math.cos(b.mesh.rotation.y) * 7 * dt;
+        }
+        const step = Math.sin(b.walkPhase);
+        b.legs.forEach((leg, i) => { leg.rotation.x = (i === 0 || i === 3 ? step : -step) * 0.4; });
+        pos.y = Math.abs(step) * 0.5;
+        if (b.timer > 3.6) {
+          b.mode = gap > 46 ? 'fire' : b.next;
+          b.next = b.next === 'stomp' ? 'fire' : 'stomp';
+          b.timer = 0;
+          b.acted = false;
+        }
+      } else if (b.mode === 'stomp') {
+        // Rears up first, so there is time to get ready to jump
+        const up = Math.min(1, b.timer / 0.9);
+        b.mesh.rotation.x = b.acted ? 0 : -0.32 * up;
+        pos.y = b.acted ? 0 : Math.sin(up * Math.PI * 0.9) * 5;
+        if (!b.acted && up >= 1) {
+          b.acted = true;
+          thud(b);
+          addWave(pos);
+        }
+        if (b.timer > 1.7) { b.mode = 'walk'; b.timer = 0; }
+      } else if (b.mode === 'fire') {
+        pos.y = 0;
+        b.glow = b.acted || Math.sin(b.timer * 26) < 0 ? 0 : 0x7c2d12;
+        if (b.flash <= 0) paintFoe(b, false);
+        if (!b.acted && b.timer > 0.9) { b.acted = true; spitFire(b); }
+        if (b.timer > 1.6) { b.mode = 'walk'; b.timer = 0; }
+      }
+      const edge = ARENA_HALF - 14;
+      pos.x = Math.max(-edge, Math.min(edge, pos.x));
+      pos.z = Math.max(-edge, Math.min(edge, pos.z));
+      if (gap < 1.9 * b.scale && player.pos.y < 6) hurtPlayer(b, 42);
+    }
+
+    function beatBoss() {
+      const b = fight.boss;
+      b.mode = 'beaten';
+      b.timer = 0;
+      b.glow = 0;
+      b.mesh.rotation.x = 0;
+      b.mesh.position.y = 0;
+      fight.bossDone = true;
+      fight.button = false;
+      clearShots();
+      bossArrow.hidden = true;
+      gameState = 'victory';
+      window.IQ?.progress(TARGET_STARS, TARGET_STARS);
+      SoundFX.dinoRoar();
+      setTimeout(() => SoundFX.victory(), 500);
+      spawnConfetti();
+      showToast('🎉 You did it!', 'bg-emerald-300');
+    }
+
+    function showVictory(words, icon) {
+      if (gameState !== 'victory') return;
+      document.getElementById('victory-icon').textContent = icon;
+      document.getElementById('victory-text').textContent = words;
+      const overlay = document.getElementById('victory-overlay');
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    }
+
+    function keepExploring() {
+      const overlay = document.getElementById('victory-overlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+      confettiGroup.clear();
+      confettiItems.length = 0;
+      player.pos.y = 0;
+      fight.safe = 2.5;
+      gameState = 'playing';
+    }
+
+    // Points to the giant while it is out of sight
+    function pointToBoss() {
+      const b = fight.boss;
+      let side = 0;
+      if (b && gameState === 'playing') {
+        const turn = turnBetween(angleTo(camera.position, b.mesh.position), camOrbit.yaw + Math.PI);
+        const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+        if (Math.abs(turn) > half + 0.12) side = turn > 0 ? -1 : 1;
+      }
+      bossArrow.hidden = !side;
+      bossArrow.classList.toggle('left', side < 0);
+    }
+
+    function poseWeapon(dt) {
+      const w = WEAPONS[fight.weapon];
+      fight.swing = Math.min(1, fight.swing + dt / Math.min(0.3, w.wait));
+      fight.aimTime = Math.max(0, fight.aimTime - dt);
+      // The rider turns to the target while the legs or the kart keep their own way
+      const wanted = fight.aimTime > 0 ? turnBetween(fight.aim, player.yaw) : 0;
+      player.body.rotation.y += turnBetween(wanted, player.body.rotation.y) * Math.min(1, dt * 22);
+      const arm = player.rightArm.rotation;
+      if (fight.weapon === 'sword') {
+        const s = fight.swing;
+        arm.x = s < 1 ? -2.7 + s * 2.1 : -0.75;
+        arm.z = s < 1 ? 0.6 - s * 1.4 : 0;
+        slashArc.visible = s < 1;
+        slashArc.material.opacity = 0.75 * (1 - s);
+        slashArc.rotation.z = -3.2 + s * 0.9;
+      } else {
+        arm.x = -1.5 - (1 - fight.swing) * 0.35;
+        arm.z = 0;
+        slashArc.visible = false;
+      }
+    }
+
+    const slashArc = new THREE.Mesh(new THREE.RingGeometry(3.4, 5.2, 24, 1, 0, 2.4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    slashArc.rotation.order = 'YXZ';
+    slashArc.rotation.x = -Math.PI / 2;
+    slashArc.position.y = 2;
+
+    function updateFight(dt, elapsed) {
+      if (gameState === 'playing') {
+        fight.wait = Math.max(0, fight.wait - dt);
+        if ((fight.button || keys.KeyF) && fight.wait <= 0) attack();
+        fight.safe = Math.max(0, fight.safe - dt);
+        player.root.visible = fight.safe <= 0 || fight.time < 5 || Math.floor(fight.safe * 9) % 2 === 0;
+        if (!fight.boss && !fight.bossDone) {
+          fight.time += dt;
+          showBossBar();
+          if (!fight.warned && fight.time > BOSS_AFTER - 8) {
+            fight.warned = true;
+            fight.shake = 0.6;
+            SoundFX.stomp();
+            showToast('👣 Something BIG is coming…', 'bg-orange-400');
+          }
+          if (fight.time >= BOSS_AFTER) callBoss();
+        }
+      } else {
+        player.root.visible = true;
+      }
+      poseWeapon(dt);
+      updateBoss(dt);
+      pointToBoss();
+      foes().concat(fight.boss?.mode === 'beaten' ? [fight.boss] : []).forEach((f) => {
+        if (f.flash > 0 && (f.flash -= dt) <= 0) paintFoe(f, false);
+      });
+
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i];
+        s.life -= dt;
+        if (s.foe) {
+          s.mesh.rotation.x += dt * 7;
+          s.mesh.rotation.y += dt * 5;
+        } else {
+          // Bends a little towards a moving target
+          if (s.target && !s.target.gone && s.target.hp > 0) {
+            const speed = s.vel.length();
+            const want = s.target.mesh.position.clone().setY(s.target.mesh.position.y + 2.1 * s.target.scale).sub(s.mesh.position).normalize();
+            s.vel.normalize().lerp(want, Math.min(1, dt * 9)).normalize().multiplyScalar(speed);
+          }
+          s.mesh.lookAt(s.mesh.position.clone().add(s.vel));
+        }
+        s.mesh.position.addScaledVector(s.vel, dt);
+        const p = s.mesh.position;
+        let done = s.life <= 0;
+        if (s.foe) {
+          if (p.y < 0.6) { done = true; spawnParticles(p, 0xf97316, 8); }
+          if (p.distanceTo(player.pos.clone().setY(player.pos.y + 1.6)) < 2.9) { done = true; hurtPlayer(s.foe); }
+        } else {
+          const hit = foes().find((f) => flatDistance(f.mesh.position, p) < 1.9 * f.scale && p.y - f.mesh.position.y < 4.6 * f.scale);
+          if (hit) { done = true; hitFoe(hit, s.damage); }
+        }
+        if (done) {
+          // Losing the last heart or beating the giant has already cleared every shot
+          scene.remove(s.mesh);
+          const index = shots.indexOf(s);
+          if (index >= 0) shots.splice(index, 1);
+          if (!shots.length) break;
+        }
+      }
+
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const w = waves[i];
+        w.r += dt * 19;
+        w.mesh.scale.setScalar(w.r);
+        w.mesh.material.opacity = 0.9 * Math.max(0, 1 - w.r / 52);
+        if (fight.boss && Math.abs(flatDistance(w.mesh.position, player.pos) - w.r) < 1.5 && player.pos.y < 0.95) hurtPlayer(fight.boss, 14);
+        if (!waves[i]) break;
+        if (w.r > 52) {
+          scene.remove(w.mesh);
+          w.mesh.geometry.dispose();
+          w.mesh.material.dispose();
+          waves.splice(i, 1);
+        }
+      }
+
+      for (let i = hearts.length - 1; i >= 0; i--) {
+        const h = hearts[i].mesh;
+        h.rotation.y += dt * 2.5;
+        h.position.y = 1.8 + Math.sin(elapsed * 4 + i) * 0.25;
+        if (gameState !== 'playing' || fight.hearts >= MAX_HEARTS || flatDistance(h.position, player.pos) > 3) continue;
+        fight.hearts += 1;
+        showHearts();
+        SoundFX.heart();
+        scene.remove(h);
+        hearts.splice(i, 1);
+      }
+    }
+
+    // A beaten dinosaur shrinks away, then a new one wanders in somewhere else
+    function updateGoneDino(d, dt) {
+      if (d.fade > 0) {
+        d.fade -= dt;
+        d.mesh.scale.setScalar(Math.max(0.01, d.fade / 0.45));
+        d.mesh.rotation.y += dt * 16;
+        if (d.fade <= 0) d.mesh.visible = false;
+        return;
+      }
+      d.back -= dt;
+      if (d.back > 0) return;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 30 + Math.random() * 75;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      if (Math.hypot(x - player.pos.x, z - player.pos.z) < 45) return; // try another place next frame
+      d.mesh.position.set(x, 0, z);
+      d.mesh.scale.setScalar(1);
+      d.mesh.visible = true;
+      d.hp = DINO_HP;
+      d.flash = 0;
+      paintFoe(d, false);
+      d.push.set(0, 0, 0);
+      d.gone = false;
+    }
+
+    document.querySelectorAll('.weapon-btn').forEach((b) => b.addEventListener('click', () => { pickWeapon(b.dataset.weapon); SoundFX.kartToggle(true); }));
+    attackBtn.addEventListener('pointerdown', (e) => {
+      attackBtn.setPointerCapture(e.pointerId);
+      fight.button = true;
+      if (gameState === 'playing' && fight.wait <= 0) attack(); // even the quickest tap counts
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) => attackBtn.addEventListener(name, () => { fight.button = false; }));
+    attackBtn.addEventListener('click', (e) => { if (!e.detail && gameState === 'playing' && fight.wait <= 0) attack(); });
+    document.getElementById('touch-actions').addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => { fight.button = false; keys.KeyF = false; });
+    document.getElementById('keep-btn').addEventListener('click', keepExploring);
 
     // =========================================================================
     // 6. MAIN GAME LOOP
@@ -1185,9 +1877,19 @@
           player.rightArm.rotation.x *= 0.82;
         }
 
+        updateFight(dt, elapsed);
+
         // Smooth chase camera auto-follow behind character/kart
+        const giant = fight.boss && fight.boss.mode !== 'beaten' ? fight.boss : null;
+        camOrbit.distance += ((giant ? 24 : 13.5) - camOrbit.distance) * Math.min(1, dt * 2);
+        camOrbit.lookY = (camOrbit.lookY ?? 2.1) + ((giant ? 9 : 2.1) - (camOrbit.lookY ?? 2.1)) * Math.min(1, dt * 2);
+        const steeringByKeys = !joystick.active && isMoving;
         if (camOrbit.autoAlignDelay > 0) {
           camOrbit.autoAlignDelay = Math.max(0, camOrbit.autoAlignDelay - dt);
+        } else if (giant && !steeringByKeys && gameState === 'playing') {
+          // Keeps the giant in view behind the player
+          const facing = angleTo(giant.mesh.position, player.pos);
+          camOrbit.yaw += turnBetween(facing, camOrbit.yaw) * Math.min(1, dt * 1.8);
         } else if (gameState === 'playing') {
           const targetCamYaw = player.yaw + Math.PI;
           let yawDiff = targetCamYaw - camOrbit.yaw;
@@ -1231,8 +1933,10 @@
           dinoCutscene.timer += dt;
           const dMesh = dinoCutscene.dino.mesh;
           const mid = player.pos.clone().lerp(dMesh.position, 0.5);
+          const size = dinoCutscene.dino.scale;
+          const far = 10.5 + (size - 1) * 7;
           const sideAngle = Math.atan2(player.pos.x - dMesh.position.x, player.pos.z - dMesh.position.z) + 1.15;
-          const desiredCutsceneCam = mid.clone().add(new THREE.Vector3(Math.sin(sideAngle) * 10.5, 4.6, Math.cos(sideAngle) * 10.5));
+          const desiredCutsceneCam = mid.clone().add(new THREE.Vector3(Math.sin(sideAngle) * far, 4.6 * Math.sqrt(size), Math.cos(sideAngle) * far));
           camera.position.lerp(desiredCutsceneCam, Math.min(1, dt * 6));
           camera.lookAt(mid.x, mid.y + 1.9, mid.z);
 
@@ -1242,7 +1946,7 @@
           if (dinoCutscene.type === 'fire') {
             if (dinoCutscene.fxCooldown <= 0) {
               dinoCutscene.fxCooldown = 0.06;
-              const firePos = dMesh.position.clone().add(new THREE.Vector3(0, 3.2, 0)).addScaledVector(toPlayer, 2.2);
+              const firePos = dMesh.position.clone().add(new THREE.Vector3(0, 3.2 * size, 0)).addScaledVector(toPlayer, 2.2 * size);
               const fireColors = [0xef4444, 0xf97316, 0xfacc15];
               for (let f = 0; f < 4; f++) {
                 const box = makeBox(0.58, 0.58, 0.58, fireColors[f % 3], 0);
@@ -1272,7 +1976,7 @@
             dMesh.rotation.z = wiggle;
             if (dinoCutscene.fxCooldown <= 0) {
               dinoCutscene.fxCooldown = 0.08;
-              const buttPos = dMesh.position.clone().add(new THREE.Vector3(0, 1.8, 0)).addScaledVector(toPlayer, 1.9);
+              const buttPos = dMesh.position.clone().add(new THREE.Vector3(0, 1.8 * size, 0)).addScaledVector(toPlayer, 1.9 * size);
               const fartColors = [0x84cc16, 0x4ade80, 0xa3e635];
               for (let f = 0; f < 3; f++) {
                 const puff = makeBox(0.75, 0.75, 0.75, fartColors[f % 3], 0);
@@ -1304,10 +2008,25 @@
             Math.sin(camOrbit.pitch) * camOrbit.distance + 1.8,
             Math.cos(camOrbit.yaw) * Math.cos(camOrbit.pitch) * camOrbit.distance
           );
+          // Never let the camera sit inside the giant
+          if (giant && flatDistance(player.pos.clone().add(camOffset), giant.mesh.position) < 13) camOffset.multiplyScalar(0.4);
           const desiredCam = player.pos.clone().add(camOffset);
           camera.position.lerp(desiredCam, Math.min(1, dt * 8));
-          camera.lookAt(player.pos.x, player.pos.y + 2.1, player.pos.z);
+          fight.shake = Math.max(0, fight.shake - dt);
+          if (!window.IQ?.calm) camera.position.y += Math.sin(elapsed * 60) * fight.shake * 0.5;
+          camera.lookAt(player.pos.x, player.pos.y + camOrbit.lookY, player.pos.z);
         }
+
+        // Trees between the camera and the player step aside
+        const viewX = player.pos.x - camera.position.x;
+        const viewZ = player.pos.z - camera.position.z;
+        const viewLength = Math.hypot(viewX, viewZ) || 1;
+        propItems.forEach((prop) => {
+          const px = prop.position.x - camera.position.x;
+          const pz = prop.position.z - camera.position.z;
+          const along = (px * viewX + pz * viewZ) / viewLength;
+          prop.visible = along < -3 || along > viewLength - 1 || Math.abs(px * viewZ - pz * viewX) / viewLength > 3.4;
+        });
 
         // Keep shadow frustum centered on player
         dirLight.position.set(player.pos.x + 30, 55, player.pos.z + 25);
@@ -1339,11 +2058,8 @@
               SoundFX.victory();
               spawnConfetti();
               showToast('🏆 All 50 stars collected!', 'bg-amber-300');
-              setTimeout(() => {
-                const vOverlay = document.getElementById('victory-overlay');
-                vOverlay.classList.remove('hidden');
-                vOverlay.classList.add('flex');
-              }, 1100);
+              fight.button = false;
+              setTimeout(() => showVictory('You collected all 50 golden stars!', '⭐🏆'), 1100);
             }
           }
         });
@@ -1353,33 +2069,43 @@
           if (gameState === 'dino_cutscene' && dinoCutscene && dinoCutscene.dino === d) {
             return;
           }
+          if (d.gone) {
+            updateGoneDino(d, dt);
+            return;
+          }
           d.cooldown = Math.max(0, d.cooldown - dt);
           d.turnTimer -= dt;
           if (d.turnTimer <= 0) {
             d.turnTimer = 1.6 + Math.random() * 2.5;
             d.dirAngle += (Math.random() - 0.5) * 2.2;
           }
+          // Leaves the player alone at first, then comes after one who gets near, slower than walking so it is easy to escape
+          const near = gameState === 'playing' && fight.safe <= 0 && fight.time > 8 && flatDistance(d.mesh.position, player.pos) < 20;
+          if (near) d.dirAngle += turnBetween(angleTo(d.mesh.position, player.pos), d.dirAngle) * Math.min(1, dt * 3);
+          d.mesh.position.addScaledVector(d.push, dt);
+          d.push.multiplyScalar(Math.pow(0.02, dt));
+          if (d.bar.visible) d.bar.rotation.y = camOrbit.yaw - d.dirAngle;
 
-          d.mesh.position.x += Math.sin(d.dirAngle) * d.speed * dt;
-          d.mesh.position.z += Math.cos(d.dirAngle) * d.speed * dt;
+          d.mesh.position.x += Math.sin(d.dirAngle) * (d.speed + (near ? 2 : 0)) * dt;
+          d.mesh.position.z += Math.cos(d.dirAngle) * (d.speed + (near ? 2 : 0)) * dt;
 
           if (Math.abs(d.mesh.position.x) > ARENA_HALF - 4 || Math.abs(d.mesh.position.z) > ARENA_HALF - 4) {
-            d.dirAngle += Math.PI * 0.75;
+            d.dirAngle = angleTo(d.mesh.position, { x: 0, z: 0 });
           }
           d.mesh.rotation.y = d.dirAngle;
 
-          d.walkPhase += dt * 9;
+          d.walkPhase += dt * (near ? 13 : 9);
           d.legs[0].rotation.x = Math.sin(d.walkPhase) * 0.45;
           d.legs[1].rotation.x = -Math.sin(d.walkPhase) * 0.45;
           d.legs[2].rotation.x = -Math.sin(d.walkPhase) * 0.45;
           d.legs[3].rotation.x = Math.sin(d.walkPhase) * 0.45;
 
-          // Touching a dinosaur triggers random lose cutscene (fire / bite / fart)
+          // Touching a dinosaur costs a heart; the last one starts the fire / bite / fart cutscene
           if (gameState === 'playing' && d.cooldown <= 0) {
             const dist = d.mesh.position.distanceTo(player.pos);
             if (dist < 3.1) {
               d.cooldown = 2.0;
-              triggerDinoLoseCutscene(d);
+              hurtPlayer(d);
             }
           }
         });
@@ -1417,6 +2143,7 @@
     buildWorld(currentMapKey);
     buildPlayerRig();
     syncKartUI();
+    pickWeapon('blaster');
     requestAnimationFrame(animate);
   </script>
 </body>
